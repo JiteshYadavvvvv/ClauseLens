@@ -41,3 +41,15 @@
     font-family: var(--font-mono);
   }
 }
+
+
+/* Hide scrollbar  */
+::-webkit-scrollbar {
+  display: none;
+}
+
+
+html {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
