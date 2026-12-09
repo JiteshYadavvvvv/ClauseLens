@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { ScanLine } from 'lucide-react'
 import type { FullContractAudit } from '../lib/auditEngine'
 import type { ContractPreset, RiskLevel } from '../types/clause'
 
@@ -7,6 +8,7 @@ export interface StudioHeaderProps {
   presets: ContractPreset[]
   activePresetId: string
   onSelectPreset: (presetId: string) => void
+  onOpenStudio?: () => void
 }
 
 const RISK_PILL_STYLES: Record<
@@ -48,6 +50,7 @@ export function StudioHeader({
   presets,
   activePresetId,
   onSelectPreset,
+  onOpenStudio,
 }: StudioHeaderProps) {
   const coordsRef = useRef<HTMLSpanElement>(null)
 
@@ -137,13 +140,25 @@ export function StudioHeader({
         </nav>
 
         <div className="order-2 flex items-center gap-2 sm:order-3">
+          {onOpenStudio && (
+            <button
+              type="button"
+              data-cursor="active"
+              onClick={onOpenStudio}
+              className="inline-flex items-center gap-1.5 border border-ink bg-surface px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-ink uppercase transition-colors hover:border-violet hover:bg-violet hover:text-white"
+            >
+              <ScanLine className="h-3.5 w-3.5" />
+              <span>Paste / Scan</span>
+            </button>
+          )}
+
           <div
             data-cursor="active"
             className={`flex items-center gap-2.5 border px-3 py-1 font-mono text-[11px] font-medium tabular-nums ${riskStyle.badge}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${riskStyle.dot}`} />
-            <span>{riskStyle.label}</span>
-            <span className="border-l border-current/25 pl-2.5 font-semibold">
+            <span className="hidden sm:inline">{riskStyle.label}</span>
+            <span className="border-current/25 font-semibold sm:border-l sm:pl-2.5">
               {String(audit.riskScore).padStart(2, '0')}/100
             </span>
             <span className="bg-ink px-1.5 py-0.5 text-[10px] font-bold text-white">
@@ -155,4 +170,3 @@ export function StudioHeader({
     </header>
   )
 }
-
