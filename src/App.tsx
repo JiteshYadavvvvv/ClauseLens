@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import gsap from 'gsap'
+import { StudioCursor } from './components/StudioCursor'
 import { StudioGrid } from './components/StudioGrid'
 import { initScroll } from './lib/scroll'
 
@@ -69,6 +70,7 @@ function App() {
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
       <StudioGrid />
+      <StudioCursor />
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-0.5 bg-border/60">
         <div
@@ -83,7 +85,10 @@ function App() {
             key={section.index}
             className="flex min-h-[85vh] flex-col justify-center border-b border-border/65 py-24 last:border-b-0"
           >
-            <div className="max-w-xl rounded-xl border border-border bg-surface p-8 shadow-xs">
+            <div
+              data-cursor="active"
+              className="max-w-xl rounded-xl border border-border bg-surface p-8 shadow-xs"
+            >
               <div className="mb-4 flex items-center gap-3">
                 <span className="font-mono text-xs text-muted">
                   {section.index}
