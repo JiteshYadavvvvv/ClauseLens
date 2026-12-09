@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ClauseWalkthrough } from './components/ClauseWalkthrough'
 import { ContractModal } from './components/ContractModal'
+import { ExportBar } from './components/ExportBar'
 import { KineticHero } from './components/KineticHero'
 import { NegotiationDrawer } from './components/NegotiationDrawer'
 import { PrismCanvas } from './components/PrismCanvas'
@@ -18,6 +19,7 @@ import {
   saveCustomEdit,
 } from './lib/auditEngine'
 import { initScroll, type ScrollController } from './lib/scroll'
+import { parseShareFromHash } from './lib/shareState'
 import type { ContractPreset } from './types/clause'
 
 interface ActiveContract {
@@ -63,6 +65,28 @@ function App() {
   )
 
   useEffect(() => {
+    let active = true
+    const hash = window.location.hash
+    if (hash) {
+      void parseShareFromHash(hash, SAMPLE_CONTRACTS).then((resolved) => {
+        if (!active || !resolved) {
+          return
+        }
+        setActiveContract(resolved)
+        saveActiveContractState({
+          activeId: resolved.id,
+          title: resolved.title,
+          rawText: resolved.text,
+        })
+        setScanPulseCount((count) => count + 1)
+      })
+    }
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
     const scroll = initScroll()
     scrollControllerRef.current = scroll
 
@@ -93,11 +117,16 @@ function App() {
   }, [])
 
   const scrollToTop = useCallback(() => {
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches
     if (scrollControllerRef.current) {
-      scrollControllerRef.current.lenis.scrollTo(0)
+      scrollControllerRef.current.lenis.scrollTo(0, {
+        immediate: reducedMotion,
+      })
       return
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
   }, [])
 
   const handleSelectPreset = useCallback(
@@ -148,13 +177,19 @@ function App() {
     if (!clausesSectionRef.current) {
       return
     }
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches
     if (scrollControllerRef.current) {
       scrollControllerRef.current.lenis.scrollTo(clausesSectionRef.current, {
         offset: -72,
+        immediate: reducedMotion,
       })
       return
     }
-    clausesSectionRef.current.scrollIntoView({ behavior: 'smooth' })
+    clausesSectionRef.current.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    })
   }, [])
 
   const handleSelectClause = useCallback((clauseId: string) => {
@@ -165,14 +200,22 @@ function App() {
     if (!target) {
       return
     }
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches
     if (scrollControllerRef.current) {
       const rect = target.getBoundingClientRect()
       const targetTop =
         window.scrollY + rect.top - (window.innerHeight - rect.height) / 2
-      scrollControllerRef.current.lenis.scrollTo(Math.max(0, targetTop))
+      scrollControllerRef.current.lenis.scrollTo(Math.max(0, targetTop), {
+        immediate: reducedMotion,
+      })
       return
     }
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    target.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      block: 'center',
+    })
   }, [])
 
   const handleToggleBookmark = useCallback((clauseId: string) => {
@@ -184,7 +227,10 @@ function App() {
   }, [])
 
   return (
-    <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
+    <div
+      ref={containerRef}
+      className="relative min-h-screen bg-background text-ink print:bg-white"
+    >
       <StudioGrid />
       <PrismCanvas
         audit={audit}
@@ -193,7 +239,7 @@ function App() {
       />
       <StudioCursor />
 
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-0.5 bg-border/60">
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-40 h-0.5 bg-border/60 print:hidden">
         <div
           ref={progressRef}
           className="h-full origin-left scale-x-0 bg-violet"
@@ -220,7 +266,7 @@ function App() {
         onSelectClause={handleSelectClause}
       />
 
-      <main className="relative z-10 mx-auto max-w-7xl px-6">
+      <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 print:px-0">
         <KineticHero audit={audit} onExplore={handleExplore} />
 
         <div ref={clausesSectionRef}>
@@ -232,6 +278,16 @@ function App() {
             onToggleBookmark={handleToggleBookmark}
           />
         </div>
+
+        <ExportBar
+          audit={audit}
+          contractId={activeContract.id}
+          rawText={activeContract.text}
+          presets={SAMPLE_CONTRACTS}
+          bookmarkedIds={bookmarkedIds}
+          onOpenStudio={() => setIsStudioOpen(true)}
+          onOpenNegotiation={() => setIsNegotiationOpen(true)}
+        />
       </main>
 
       <ContractModal

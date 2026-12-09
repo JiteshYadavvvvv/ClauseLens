@@ -6,7 +6,7 @@ export function StudioGrid() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden bg-background"
+      className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden bg-background print:hidden"
     >
       <div className="mx-auto grid h-full max-w-7xl grid-cols-2 border-l border-border/65 px-0 md:grid-cols-4 lg:grid-cols-6">
         <div className="h-full border-r border-border/65" />

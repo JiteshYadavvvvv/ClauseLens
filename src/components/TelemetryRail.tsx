@@ -147,7 +147,7 @@ export function TelemetryRail({
   return (
     <aside
       aria-label="Clause index telemetry rail"
-      className="fixed right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center border border-border bg-white/80 px-2 py-3 shadow-xs backdrop-blur-md lg:flex xl:right-5"
+      className="fixed right-3 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center border border-border bg-white/80 px-2 py-3 shadow-xs backdrop-blur-md print:hidden lg:flex xl:right-5"
     >
       <div className="mb-2.5 border-b border-border pb-2 text-center font-mono text-[10px] font-medium tabular-nums tracking-wider text-ink">
         [ {activeText} / {totalText} ]

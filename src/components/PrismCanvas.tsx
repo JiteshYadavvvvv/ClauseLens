@@ -106,7 +106,7 @@ function PrismFallback({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[1] flex items-center justify-center overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-[1] flex items-center justify-center overflow-hidden print:hidden"
     >
       <div className="relative flex h-96 w-96 items-center justify-center">
         <div className="absolute h-72 w-72 rounded-full bg-[#7C3AED]/[0.06] blur-3xl" />
@@ -1171,7 +1171,7 @@ export function PrismCanvas({
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[1]"
+        className="pointer-events-none fixed inset-0 z-[1] print:hidden"
       >
         <Canvas
           dpr={[1, 2]}

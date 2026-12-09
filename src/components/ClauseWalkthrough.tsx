@@ -80,14 +80,14 @@ export function ClauseWalkthrough({
     <section
       ref={walkthroughRef}
       aria-label="Clause walkthrough"
-      className="relative py-16 sm:py-24"
+      className="relative py-12 print:py-4 sm:py-24"
     >
-      <div className="mb-12 flex flex-wrap items-center justify-between gap-4 border-y border-border/75 py-3 font-mono text-[11px] tracking-[0.14em] text-muted uppercase">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-y border-border/75 py-3 font-mono text-[10px] tracking-[0.14em] text-muted uppercase sm:mb-12 sm:text-[11px]">
         <span>01 // ASYMMETRIC CLAUSE WALKTHROUGH</span>
-        <span>SCROLL TO LOCK SPATIAL LENS ON EACH SHARD</span>
+        <span className="print:hidden">SCROLL TO LOCK SPATIAL LENS ON EACH SHARD</span>
       </div>
 
-      <div className="space-y-8 sm:space-y-12">
+      <div className="space-y-6 print:space-y-4 sm:space-y-12">
         {audit.clauses.map((clause, index) => {
           const alignment = index % 2 === 0 ? 'left' : 'right'
           return (
@@ -95,7 +95,7 @@ export function ClauseWalkthrough({
               key={clause.id}
               data-clause-slot
               data-clause-id={clause.id}
-              className="grid min-h-[68vh] grid-cols-1 items-center py-8 lg:grid-cols-12 lg:gap-8"
+              className="grid min-h-0 grid-cols-1 items-center py-4 print:block print:min-h-0 print:py-2 sm:min-h-[68vh] sm:py-8 lg:grid-cols-12 lg:gap-8"
             >
               <div
                 className={

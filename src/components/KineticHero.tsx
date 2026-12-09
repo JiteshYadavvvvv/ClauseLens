@@ -184,15 +184,15 @@ export function KineticHero({ audit, onExplore }: KineticHeroProps) {
   return (
     <section
       ref={heroRef}
-      className="relative flex min-h-screen flex-col justify-between border-b border-border/65 pt-28 pb-12 sm:pt-32 sm:pb-14"
+      className="relative flex min-h-screen flex-col justify-between border-b border-border/65 pt-36 pb-10 print:min-h-0 print:py-8 sm:pt-32 sm:pb-14"
     >
-      <div className="hero-meta flex flex-wrap items-center justify-between gap-4 border-y border-border/75 py-2.5 font-mono text-[11px] tracking-[0.14em] text-muted uppercase">
+      <div className="hero-meta flex flex-wrap items-center justify-between gap-2 border-y border-border/75 py-2.5 font-mono text-[10px] tracking-[0.14em] text-muted uppercase sm:gap-4 sm:text-[11px]">
         <span>00 // SPATIAL CONTRACT TELEMETRY</span>
         <span className="text-ink">{audit.title}</span>
       </div>
 
-      <div className="my-auto py-10 sm:py-14">
-        <h1 className="font-sans text-[clamp(2.85rem,8.8vw,7.5rem)] font-bold uppercase leading-[0.88] tracking-[-0.05em] text-ink">
+      <div className="my-auto py-8 sm:py-14">
+        <h1 className="font-sans text-[clamp(2.35rem,9.5vw,7.5rem)] font-bold uppercase leading-[0.88] tracking-[-0.05em] text-ink print:text-4xl print:leading-tight">
           {HEADLINE_LINES.map((line) => (
             <span key={line.text} className="block overflow-hidden pb-1">
               <span
@@ -253,7 +253,7 @@ export function KineticHero({ audit, onExplore }: KineticHeroProps) {
           onClick={onExplore}
           onMouseMove={handleMagnetMove}
           onMouseLeave={handleMagnetLeave}
-          className="group relative inline-flex items-center justify-between gap-4 border border-ink bg-ink px-6 py-4 font-mono text-xs font-medium tracking-[0.14em] text-white uppercase transition-colors hover:border-violet hover:bg-violet"
+          className="group relative inline-flex items-center justify-between gap-4 border border-ink bg-ink px-6 py-4 font-mono text-xs font-medium tracking-[0.14em] text-white uppercase transition-colors hover:border-violet hover:bg-violet print:hidden"
         >
           <span ref={magnetInnerRef} className="flex items-center gap-3">
             <span>Inspect Clauses</span>

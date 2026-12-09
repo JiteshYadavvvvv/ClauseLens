@@ -139,7 +139,7 @@ export function StudioCursor() {
     <div
       ref={ringRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed top-0 left-0 z-50 h-7 w-7 rounded-full border-[1.5px] will-change-transform transition-[border-color,background-color,opacity] duration-200 ${
+      className={`pointer-events-none fixed top-0 left-0 z-50 h-7 w-7 rounded-full border-[1.5px] will-change-transform transition-[border-color,background-color,opacity] duration-200 print:hidden ${
         isVisible ? 'opacity-100' : 'opacity-0'
       } ${
         isActive

@@ -102,8 +102,8 @@ export function StudioHeader({
   const riskStyle = RISK_PILL_STYLES[audit.overallRisk]
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 border-x border-border/65 px-4 py-2.5 sm:px-6">
+    <header className="fixed inset-x-0 top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md print:hidden">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 border-x border-border/65 px-3.5 py-2.5 sm:gap-3 sm:px-6">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             <span className="inline-block h-2 w-2 bg-violet" />
@@ -149,10 +149,11 @@ export function StudioHeader({
               type="button"
               data-cursor="active"
               onClick={onOpenStudio}
-              className="inline-flex items-center gap-1.5 border border-ink bg-surface px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-ink uppercase transition-colors hover:border-violet hover:bg-violet hover:text-white"
+              className="inline-flex items-center gap-1.5 border border-ink bg-surface px-2.5 py-1 font-mono text-[10px] font-medium tracking-wider text-ink uppercase transition-colors hover:border-violet hover:bg-violet hover:text-white sm:px-3 sm:text-[11px]"
             >
               <ScanLine className="h-3.5 w-3.5" />
-              <span>Paste / Scan</span>
+              <span className="hidden sm:inline">Paste / Scan</span>
+              <span className="sm:hidden">Scan</span>
             </button>
           )}
 
@@ -161,10 +162,10 @@ export function StudioHeader({
               type="button"
               data-cursor="active"
               onClick={onOpenNegotiation}
-              className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-ink uppercase transition-colors hover:border-violet hover:text-violet"
+              className="inline-flex items-center gap-1.5 border border-border bg-surface px-2.5 py-1 font-mono text-[10px] font-medium tracking-wider text-ink uppercase transition-colors hover:border-violet hover:text-violet sm:px-3 sm:text-[11px]"
             >
               <FileDiff className="h-3.5 w-3.5" />
-              <span>Redlines</span>
+              <span className="hidden sm:inline">Redlines</span>
               {typeof negotiationCount === 'number' && (
                 <span className="bg-violet/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet">
                   {negotiationCount}
@@ -175,7 +176,7 @@ export function StudioHeader({
 
           <div
             data-cursor="active"
-            className={`flex items-center gap-2.5 border px-3 py-1 font-mono text-[11px] font-medium tabular-nums ${riskStyle.badge}`}
+            className={`flex items-center gap-2 border px-2.5 py-1 font-mono text-[10px] font-medium tabular-nums sm:gap-2.5 sm:px-3 sm:text-[11px] ${riskStyle.badge}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${riskStyle.dot}`} />
             <span className="hidden sm:inline">{riskStyle.label}</span>

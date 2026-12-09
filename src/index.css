@@ -32,6 +32,8 @@
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 
   code,
@@ -42,14 +44,63 @@
   }
 }
 
-
-/* Hide scrollbar  */
 ::-webkit-scrollbar {
   display: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 
-html {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0E0E11 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  mark {
+    background: #F3E8FF !important;
+    color: #5B21B6 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0E0E11 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  mark {
+    background: #F3E8FF !important;
+    color: #5B21B6 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

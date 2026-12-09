@@ -244,13 +244,13 @@ export function ClauseCard({
       data-cursor="active"
       onMouseEnter={() => onFocusClause(clause.id)}
       onFocus={() => onFocusClause(clause.id)}
-      className={`relative border backdrop-blur-xl bg-white/75 transition-all duration-300 ${
+      className={`relative border backdrop-blur-xl bg-white/75 transition-all duration-300 print:break-inside-avoid print:bg-white print:backdrop-blur-none print:shadow-none ${
         isActive
           ? 'border-violet/50 shadow-[0_24px_60px_-24px_rgba(124,58,237,0.22)]'
           : 'border-border shadow-xs hover:border-ink/25'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-4 py-3 sm:px-5">
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-xs font-semibold tabular-nums text-muted">
             {String(clause.index).padStart(2, '0')}
@@ -268,7 +268,7 @@ export function ClauseCard({
 
         <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums">
           {isActive && (
-            <span className="inline-flex items-center gap-1 text-[10px] tracking-wider text-violet uppercase">
+            <span className="inline-flex items-center gap-1 text-[10px] tracking-wider text-violet uppercase print:hidden">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-violet" />
               3D Lock
             </span>
@@ -282,7 +282,7 @@ export function ClauseCard({
               data-cursor="active"
               aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark clause'}
               onClick={() => onToggleBookmark(clause.id)}
-              className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] tracking-wider uppercase transition-colors ${
+              className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] tracking-wider uppercase transition-colors print:hidden ${
                 isBookmarked
                   ? 'border-violet bg-violet text-white'
                   : 'border-border bg-surface text-muted hover:border-violet hover:text-violet'
@@ -295,7 +295,7 @@ export function ClauseCard({
         </div>
       </div>
 
-      <div className="space-y-5 p-6 sm:p-7">
+      <div className="space-y-5 p-4 sm:p-7">
         <header className="flex items-start justify-between gap-4">
           <h2 className="font-sans text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl">
             {clause.title}
@@ -369,7 +369,7 @@ export function ClauseCard({
               data-cursor="active"
               aria-expanded={drawerOpen}
               onClick={handleToggleDrawer}
-              className="flex w-full items-center justify-between gap-3 border border-border bg-surface/90 px-4 py-2.5 text-left transition-colors hover:border-violet/50"
+              className="flex w-full items-center justify-between gap-3 border border-border bg-surface/90 px-4 py-2.5 text-left transition-colors hover:border-violet/50 print:hidden"
             >
               <span className="flex items-center gap-2 font-mono text-[11px] font-medium tracking-wider text-ink uppercase">
                 <Sparkles className="h-3.5 w-3.5 text-violet" />
@@ -386,21 +386,21 @@ export function ClauseCard({
             </button>
 
             <div
-              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out print:grid-rows-[1fr] print:opacity-100 ${
                 drawerOpen
                   ? 'grid-rows-[1fr] opacity-100'
                   : 'grid-rows-[0fr] opacity-0'
               }`}
             >
               <div className="overflow-hidden">
-                <div className="mt-3 space-y-3 border border-violet/25 bg-violet/[0.04] p-4">
+                <div className="mt-3 space-y-3 border border-violet/25 bg-violet/[0.04] p-4 print:bg-white">
                   <p className="text-xs leading-relaxed text-muted">
                     {counterDraft.politeNote}
                   </p>
                   <div className="border border-border bg-surface p-3.5 font-sans text-[13px] leading-relaxed text-ink">
                     {counterDraft.proposedLanguage}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 print:hidden">
                     <button
                       type="button"
                       data-cursor="active"
