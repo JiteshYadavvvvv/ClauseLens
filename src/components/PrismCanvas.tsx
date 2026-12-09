@@ -20,6 +20,7 @@ gsap.registerPlugin(ScrollTrigger)
 export interface PrismCanvasProps {
   audit?: ContractAudit | null
   activeClauseId?: string | null
+  pulseKey?: string | number
 }
 
 interface MotionState {
@@ -34,12 +35,15 @@ interface MotionState {
   lastPointerY: number
   lastPointerTime: number
   pointerInitialized: boolean
+  pulseActive: boolean
+  pulseProgress: number
 }
 
 const FOG_COLOR = '#F7F7F9'
 const TRANSMISSION_BG = new THREE.Color(FOG_COLOR)
 const BASE_CHROMATIC_ABERRATION = 0.04
 const BASE_DISTORTION = 0.06
+const MAX_WAVE_RADIUS = 4.8
 
 function checkWebGLSupport(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -106,6 +110,7 @@ function PrismFallback({
     >
       <div className="relative flex h-96 w-96 items-center justify-center">
         <div className="absolute h-72 w-72 rounded-full bg-[#7C3AED]/[0.06] blur-3xl" />
+        <div className="absolute h-80 w-80 rounded-full border border-[#7C3AED]/20" />
         <svg
           viewBox="0 0 240 240"
           className="h-64 w-64 opacity-70"
@@ -173,6 +178,16 @@ function PrismFallback({
   )
 }
 
+function getWaveIntensity(motion: MotionState, radialDistance: number): number {
+  if (!motion.pulseActive) {
+    return 0
+  }
+  const waveRadius = motion.pulseProgress * MAX_WAVE_RADIUS
+  const diff = (radialDistance - waveRadius) / 0.68
+  const envelope = Math.sin(motion.pulseProgress * Math.PI)
+  return Math.exp(-(diff * diff)) * envelope
+}
+
 function RefractivePrism({
   motionRef,
   reducedMotion,
@@ -182,17 +197,25 @@ function RefractivePrism({
 }) {
   const outerRef = useRef<THREE.Mesh>(null)
   const coreRef = useRef<THREE.Mesh>(null)
+  const coreMatRef = useRef<THREE.MeshStandardMaterial>(null)
   const groupRef = useRef<THREE.Group>(null)
   const materialRef = useRef<ComponentRef<typeof MeshTransmissionMaterial>>(null)
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
+    const motion = motionRef.current
+    const coreWave = reducedMotion ? 0 : getWaveIntensity(motion, 0.35)
 
     if (materialRef.current) {
-      const boost = reducedMotion ? 0 : motionRef.current.velocityEnergy
+      const boost = reducedMotion ? 0 : motion.velocityEnergy
       materialRef.current.chromaticAberration =
-        BASE_CHROMATIC_ABERRATION + boost * 0.16
-      materialRef.current.distortion = BASE_DISTORTION + boost * 0.12
+        BASE_CHROMATIC_ABERRATION + boost * 0.16 + coreWave * 0.15
+      materialRef.current.distortion =
+        BASE_DISTORTION + boost * 0.12 + coreWave * 0.1
+    }
+
+    if (coreMatRef.current) {
+      coreMatRef.current.opacity = 0.24 + coreWave * 0.56
     }
 
     if (reducedMotion) {
@@ -201,7 +224,7 @@ function RefractivePrism({
 
     if (outerRef.current) {
       outerRef.current.rotation.y +=
-        dt * (0.16 + motionRef.current.velocityEnergy * 0.45)
+        dt * (0.16 + motion.velocityEnergy * 0.45 + coreWave * 0.6)
       outerRef.current.rotation.x =
         Math.sin(state.clock.elapsedTime * 0.35) * 0.12 + 0.18
     }
@@ -209,6 +232,12 @@ function RefractivePrism({
     if (coreRef.current) {
       coreRef.current.rotation.y -= dt * 0.24
       coreRef.current.rotation.z += dt * 0.1
+      const targetScale = 1 + coreWave * 0.16
+      coreRef.current.scale.set(
+        0.88 * targetScale,
+        1.15 * targetScale,
+        0.88 * targetScale,
+      )
     }
 
     if (groupRef.current) {
@@ -246,6 +275,7 @@ function RefractivePrism({
       <mesh ref={coreRef} scale={[0.88, 1.15, 0.88]}>
         <octahedronGeometry args={[0.52, 0]} />
         <meshStandardMaterial
+          ref={coreMatRef}
           color="#7C3AED"
           wireframe
           transparent
@@ -256,11 +286,188 @@ function RefractivePrism({
   )
 }
 
+function XRayScannerRing({
+  motionRef,
+  activeClauseId,
+  reducedMotion,
+}: {
+  motionRef: MutableRefObject<MotionState>
+  activeClauseId?: string | null
+  reducedMotion: boolean
+}) {
+  const gimbalRef = useRef<THREE.Group>(null)
+  const outerRingRef = useRef<THREE.Mesh>(null)
+  const innerRingRef = useRef<THREE.Mesh>(null)
+  const outerMatRef = useRef<THREE.MeshStandardMaterial>(null)
+  const innerMatRef = useRef<THREE.MeshStandardMaterial>(null)
+  const planeMatRef = useRef<THREE.MeshBasicMaterial>(null)
+
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05)
+    const motion = motionRef.current
+    const damp = 1 - Math.exp(-5 * dt)
+    const scanWave = reducedMotion ? 0 : getWaveIntensity(motion, 2.55)
+    const hasFocus = Boolean(activeClauseId)
+
+    if (gimbalRef.current) {
+      const targetRotX =
+        Math.PI / 2 -
+        0.24 +
+        (reducedMotion ? 0 : motion.smoothMouseY * 0.35 + motion.smoothScroll * 0.42)
+      const targetRotY = reducedMotion
+        ? 0
+        : motion.smoothMouseX * 0.38 +
+          Math.sin(state.clock.elapsedTime * 0.45) * 0.12
+      gimbalRef.current.rotation.x = THREE.MathUtils.lerp(
+        gimbalRef.current.rotation.x,
+        targetRotX,
+        damp,
+      )
+      gimbalRef.current.rotation.y = THREE.MathUtils.lerp(
+        gimbalRef.current.rotation.y,
+        targetRotY,
+        damp,
+      )
+    }
+
+    if (outerRingRef.current && !reducedMotion) {
+      outerRingRef.current.rotation.z +=
+        dt * (hasFocus ? 0.45 : 0.18 + motion.velocityEnergy * 0.4)
+    }
+
+    if (innerRingRef.current && !reducedMotion) {
+      innerRingRef.current.rotation.z -=
+        dt * (hasFocus ? 0.65 : 0.28 + motion.velocityEnergy * 0.5)
+    }
+
+    if (outerMatRef.current) {
+      outerMatRef.current.emissiveIntensity =
+        (hasFocus ? 1.35 : 0.72) + scanWave * 1.9
+      outerMatRef.current.opacity = (hasFocus ? 0.68 : 0.4) + scanWave * 0.32
+    }
+
+    if (innerMatRef.current) {
+      innerMatRef.current.emissiveIntensity =
+        (hasFocus ? 1.55 : 0.85) + scanWave * 2.1
+      innerMatRef.current.opacity = (hasFocus ? 0.72 : 0.45) + scanWave * 0.3
+    }
+
+    if (planeMatRef.current) {
+      planeMatRef.current.opacity =
+        (hasFocus ? 0.08 : 0.04) + scanWave * 0.14
+    }
+  })
+
+  return (
+    <group ref={gimbalRef} rotation={[Math.PI / 2 - 0.24, 0, 0]}>
+      <mesh ref={outerRingRef}>
+        <torusGeometry args={[2.92, 0.012, 12, 112]} />
+        <meshStandardMaterial
+          ref={outerMatRef}
+          color="#A78BFA"
+          emissive="#7C3AED"
+          emissiveIntensity={0.72}
+          toneMapped={false}
+          transparent
+          opacity={0.4}
+        />
+      </mesh>
+
+      <mesh ref={innerRingRef}>
+        <torusGeometry args={[2.16, 0.008, 12, 96]} />
+        <meshStandardMaterial
+          ref={innerMatRef}
+          color="#DDD6FE"
+          emissive="#7C3AED"
+          emissiveIntensity={0.85}
+          toneMapped={false}
+          transparent
+          opacity={0.45}
+        />
+      </mesh>
+
+      <mesh>
+        <ringGeometry args={[2.16, 2.92, 72]} />
+        <meshBasicMaterial
+          ref={planeMatRef}
+          color="#7C3AED"
+          side={THREE.DoubleSide}
+          transparent
+          opacity={0.04}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  )
+}
+
+function LaserPulseWave({
+  motionRef,
+  reducedMotion,
+}: {
+  motionRef: MutableRefObject<MotionState>
+  reducedMotion: boolean
+}) {
+  const waveRef = useRef<THREE.Group>(null)
+  const waveMatRef = useRef<THREE.MeshStandardMaterial>(null)
+  const haloMatRef = useRef<THREE.MeshBasicMaterial>(null)
+
+  useFrame(() => {
+    const motion = motionRef.current
+    if (!waveRef.current || !waveMatRef.current || !haloMatRef.current) {
+      return
+    }
+
+    if (reducedMotion || !motion.pulseActive) {
+      waveRef.current.visible = false
+      return
+    }
+
+    waveRef.current.visible = true
+    const radius = 0.25 + motion.pulseProgress * (MAX_WAVE_RADIUS - 0.25)
+    const envelope = Math.sin(motion.pulseProgress * Math.PI)
+    waveRef.current.scale.setScalar(radius)
+    waveMatRef.current.opacity = envelope * 0.85
+    waveMatRef.current.emissiveIntensity = 1.6 + envelope * 2.4
+    haloMatRef.current.opacity = envelope * 0.24
+  })
+
+  return (
+    <group ref={waveRef} rotation={[Math.PI / 2 - 0.22, 0.14, 0]} visible={false}>
+      <mesh>
+        <torusGeometry args={[1, 0.018, 16, 96]} />
+        <meshStandardMaterial
+          ref={waveMatRef}
+          color="#EDE9FE"
+          emissive="#7C3AED"
+          emissiveIntensity={2.5}
+          toneMapped={false}
+          transparent
+          opacity={0}
+        />
+      </mesh>
+      <mesh>
+        <ringGeometry args={[0.88, 1.06, 72]} />
+        <meshBasicMaterial
+          ref={haloMatRef}
+          color="#7C3AED"
+          side={THREE.DoubleSide}
+          transparent
+          opacity={0}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  )
+}
+
 interface ShardDescriptor {
   id: string
   risk: RiskLevel
+  categories: string[]
   position: [number, number, number]
   rotation: [number, number, number]
+  radialDistance: number
   phase: number
   spinSpeed: number
 }
@@ -268,16 +475,20 @@ interface ShardDescriptor {
 function ClauseShard({
   shard,
   helixRef,
+  motionRef,
   isFocused,
   reducedMotion,
 }: {
   shard: ShardDescriptor
   helixRef: MutableRefObject<THREE.Group | null>
+  motionRef: MutableRefObject<MotionState>
   isFocused: boolean
   reducedMotion: boolean
 }) {
   const groupRef = useRef<THREE.Group>(null)
   const spinRef = useRef<THREE.Group>(null)
+  const outerMatRef = useRef<THREE.MeshPhysicalMaterial>(null)
+  const coreMatRef = useRef<THREE.MeshStandardMaterial>(null)
 
   const scratch = useMemo(
     () => ({
@@ -298,9 +509,13 @@ function ClauseShard({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
     const damp = 1 - Math.exp(-7 * dt)
+    const motion = motionRef.current
+    const waveHit = reducedMotion
+      ? 0
+      : getWaveIntensity(motion, shard.radialDistance)
 
     if (groupRef.current) {
-      const targetScale = isFocused ? 1.42 : 1
+      const targetScale = (isFocused ? 1.42 : 1) + waveHit * 0.22
       const nextScale = THREE.MathUtils.lerp(
         groupRef.current.scale.x,
         targetScale,
@@ -344,6 +559,23 @@ function ClauseShard({
       }
     }
 
+    if (outerMatRef.current) {
+      if (shard.risk === 'high') {
+        outerMatRef.current.emissiveIntensity =
+          (isFocused ? 0.38 : 0.24) + waveHit * 1.45
+      } else if (shard.risk === 'medium') {
+        outerMatRef.current.emissiveIntensity =
+          (isFocused ? 0.42 : 0.26) + waveHit * 1.25
+      } else {
+        outerMatRef.current.emissiveIntensity = waveHit * 1.15
+      }
+    }
+
+    if (coreMatRef.current) {
+      coreMatRef.current.emissiveIntensity =
+        (isFocused ? 2.4 : 1.85) + waveHit * 2.2
+    }
+
     if (spinRef.current && !reducedMotion) {
       if (isFocused) {
         spinRef.current.rotation.x = THREE.MathUtils.lerp(
@@ -374,9 +606,10 @@ function ClauseShard({
           <mesh scale={[0.56, 1.95, 0.56]}>
             <octahedronGeometry args={[0.24, 0]} />
             <meshPhysicalMaterial
+              ref={outerMatRef}
               color="#7C3AED"
               emissive="#7C3AED"
-              emissiveIntensity={isFocused ? 0.38 : 0.24}
+              emissiveIntensity={0.24}
               roughness={0.12}
               metalness={0.08}
               transmission={0.54}
@@ -391,9 +624,10 @@ function ClauseShard({
           <mesh scale={[0.42, 1.45, 0.42]}>
             <octahedronGeometry args={[0.12, 0]} />
             <meshStandardMaterial
+              ref={coreMatRef}
               color="#DDD6FE"
               emissive="#7C3AED"
-              emissiveIntensity={isFocused ? 2.4 : 1.85}
+              emissiveIntensity={1.85}
               toneMapped={false}
             />
           </mesh>
@@ -413,9 +647,10 @@ function ClauseShard({
           <mesh rotation={[0.18, 0.4, 0.1]}>
             <cylinderGeometry args={[0.15, 0.17, 0.46, 3, 1]} />
             <meshPhysicalMaterial
+              ref={outerMatRef}
               color="#D97706"
               emissive="#D97706"
-              emissiveIntensity={isFocused ? 0.42 : 0.26}
+              emissiveIntensity={0.26}
               roughness={0.16}
               metalness={0.06}
               transmission={0.56}
@@ -438,7 +673,10 @@ function ClauseShard({
         <mesh>
           <boxGeometry args={[0.3, 0.4, 0.052]} />
           <meshPhysicalMaterial
+            ref={outerMatRef}
             color="#FFFFFF"
+            emissive="#C4B5FD"
+            emissiveIntensity={0}
             roughness={0.34}
             metalness={0.02}
             transmission={0.78}
@@ -451,6 +689,143 @@ function ClauseShard({
           />
         </mesh>
       </group>
+    </group>
+  )
+}
+
+interface HighRiskSpline {
+  key: string
+  fromId: string
+  toId: string
+  geometry: THREE.TubeGeometry
+  midpointDistance: number
+}
+
+function HighRiskSplineNetwork({
+  shards,
+  activeClauseId,
+  motionRef,
+  reducedMotion,
+}: {
+  shards: ShardDescriptor[]
+  activeClauseId?: string | null
+  motionRef: MutableRefObject<MotionState>
+  reducedMotion: boolean
+}) {
+  const matRefs = useRef<Array<THREE.MeshStandardMaterial | null>>([])
+
+  const splines = useMemo<HighRiskSpline[]>(() => {
+    const highShards = shards.filter((shard) => shard.risk === 'high')
+    if (highShards.length < 2) {
+      return []
+    }
+
+    const edgeKeys = new Set<string>()
+    const pairs: Array<[ShardDescriptor, ShardDescriptor]> = []
+
+    const addPair = (a: ShardDescriptor, b: ShardDescriptor) => {
+      if (a.id === b.id) {
+        return
+      }
+      const key = a.id < b.id ? `${a.id}::${b.id}` : `${b.id}::${a.id}`
+      if (!edgeKeys.has(key)) {
+        edgeKeys.add(key)
+        pairs.push([a, b])
+      }
+    }
+
+    for (let i = 0; i < highShards.length; i += 1) {
+      const next = highShards[(i + 1) % highShards.length]
+      addPair(highShards[i], next)
+    }
+
+    for (let i = 0; i < highShards.length; i += 1) {
+      for (let j = i + 1; j < highShards.length; j += 1) {
+        const a = highShards[i]
+        const b = highShards[j]
+        const sharesCategory = a.categories.some((cat) =>
+          b.categories.includes(cat),
+        )
+        if (sharesCategory) {
+          addPair(a, b)
+        }
+      }
+    }
+
+    return pairs.map(([a, b], index) => {
+      const start = new THREE.Vector3(...a.position)
+      const end = new THREE.Vector3(...b.position)
+      const midpoint = start
+        .clone()
+        .add(end)
+        .multiplyScalar(0.5)
+
+      if (midpoint.length() < 0.85) {
+        midpoint.set(0, index % 2 === 0 ? 0.95 : -0.95, 0.6)
+      } else {
+        midpoint.multiplyScalar(0.58)
+        midpoint.y += (index % 2 === 0 ? 1 : -1) * 0.28
+      }
+
+      const curve = new THREE.CatmullRomCurve3([start, midpoint, end])
+      const geometry = new THREE.TubeGeometry(curve, 28, 0.011, 8, false)
+      return {
+        key: `${a.id}-${b.id}`,
+        fromId: a.id,
+        toId: b.id,
+        geometry,
+        midpointDistance: midpoint.length(),
+      }
+    })
+  }, [shards])
+
+  useEffect(() => {
+    return () => {
+      for (const spline of splines) {
+        spline.geometry.dispose()
+      }
+    }
+  }, [splines])
+
+  useFrame(() => {
+    const motion = motionRef.current
+    splines.forEach((spline, index) => {
+      const mat = matRefs.current[index]
+      if (!mat) {
+        return
+      }
+      const isConnectedToFocus =
+        activeClauseId === spline.fromId || activeClauseId === spline.toId
+      const wave = reducedMotion
+        ? 0
+        : getWaveIntensity(motion, spline.midpointDistance)
+      mat.emissiveIntensity =
+        (isConnectedToFocus ? 2.4 : 1.35) + wave * 2.1
+      mat.opacity = (isConnectedToFocus ? 0.9 : 0.56) + wave * 0.35
+    })
+  })
+
+  if (splines.length === 0) {
+    return null
+  }
+
+  return (
+    <group>
+      {splines.map((spline, index) => (
+        <mesh key={spline.key} geometry={spline.geometry}>
+          <meshStandardMaterial
+            ref={(el) => {
+              matRefs.current[index] = el
+            }}
+            color="#C4B5FD"
+            emissive="#7C3AED"
+            emissiveIntensity={1.35}
+            toneMapped={false}
+            transparent
+            opacity={0.56}
+          />
+        </mesh>
+      ))}
     </group>
   )
 }
@@ -487,12 +862,14 @@ function ClauseShardHelix({
       return {
         id: clause.id,
         risk: clause.risk,
+        categories: clause.traps.map((trap) => trap.category),
         position: [x, y, z],
         rotation: [
           0.16 * Math.cos(angle),
           -angle + Math.PI / 2,
           0.14 * Math.sin(angle),
         ],
+        radialDistance: Math.hypot(x, y, z),
         phase: index * 0.85,
         spinSpeed:
           clause.risk === 'high' ? 0.42 : clause.risk === 'medium' ? 0.28 : 0.16,
@@ -520,10 +897,17 @@ function ClauseShardHelix({
           key={shard.id}
           shard={shard}
           helixRef={helixRef}
+          motionRef={motionRef}
           isFocused={activeClauseId === shard.id}
           reducedMotion={reducedMotion}
         />
       ))}
+      <HighRiskSplineNetwork
+        shards={shards}
+        activeClauseId={activeClauseId}
+        motionRef={motionRef}
+        reducedMotion={reducedMotion}
+      />
     </group>
   )
 }
@@ -566,6 +950,14 @@ function SceneRig({
     )
     motion.velocityEnergy *= Math.exp(-4.2 * dt)
 
+    if (motion.pulseActive) {
+      motion.pulseProgress += dt * 0.92
+      if (motion.pulseProgress >= 1) {
+        motion.pulseActive = false
+        motion.pulseProgress = 0
+      }
+    }
+
     const s = reducedMotion ? 0 : motion.smoothScroll
     const mx = reducedMotion ? 0 : motion.smoothMouseX
     const my = reducedMotion ? 0 : motion.smoothMouseY
@@ -591,6 +983,12 @@ function SceneRig({
   return (
     <group ref={rigRef}>
       <RefractivePrism motionRef={motionRef} reducedMotion={reducedMotion} />
+      <XRayScannerRing
+        motionRef={motionRef}
+        activeClauseId={activeClauseId}
+        reducedMotion={reducedMotion}
+      />
+      <LaserPulseWave motionRef={motionRef} reducedMotion={reducedMotion} />
       <ClauseShardHelix
         clauses={clauses}
         activeClauseId={activeClauseId}
@@ -656,7 +1054,11 @@ function StudioLighting() {
   )
 }
 
-export function PrismCanvas({ audit, activeClauseId }: PrismCanvasProps) {
+export function PrismCanvas({
+  audit,
+  activeClauseId,
+  pulseKey,
+}: PrismCanvasProps) {
   const [webglReady] = useState(() => checkWebGLSupport())
   const [contextLost, setContextLost] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(() =>
@@ -677,6 +1079,8 @@ export function PrismCanvas({ audit, activeClauseId }: PrismCanvasProps) {
     lastPointerY: 0,
     lastPointerTime: 0,
     pointerInitialized: false,
+    pulseActive: false,
+    pulseProgress: 0,
   })
 
   useEffect(() => {
@@ -747,7 +1151,11 @@ export function PrismCanvas({ audit, activeClauseId }: PrismCanvasProps) {
 
   useEffect(() => {
     ScrollTrigger.refresh()
-  }, [audit?.id, clauses.length])
+    if (!reducedMotion && (audit || pulseKey !== undefined)) {
+      motionRef.current.pulseActive = true
+      motionRef.current.pulseProgress = 0
+    }
+  }, [audit, audit?.id, audit?.analyzedAt, clauses.length, pulseKey, reducedMotion])
 
   if (!webglReady || contextLost) {
     return (

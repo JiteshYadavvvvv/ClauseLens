@@ -17,11 +17,13 @@ const RISK_BADGE_STYLES: Record<RiskLevel, string> = {
 function App() {
   const containerRef = useRef<HTMLDivElement>(null)
   const progressRef = useRef<HTMLDivElement>(null)
+  const [presetIndex, setPresetIndex] = useState(0)
   const [activeClauseId, setActiveClauseId] = useState<string | null>(null)
 
+  const activePreset = SAMPLE_CONTRACTS[presetIndex]
   const audit = useMemo(
-    () => analyzeContract(SAMPLE_CONTRACTS[0].name, SAMPLE_CONTRACTS[0].text),
-    [],
+    () => analyzeContract(activePreset.name, activePreset.text),
+    [activePreset.name, activePreset.text],
   )
 
   useEffect(() => {
@@ -55,7 +57,11 @@ function App() {
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
       <StudioGrid />
-      <PrismCanvas audit={audit} activeClauseId={activeClauseId} />
+      <PrismCanvas
+        audit={audit}
+        activeClauseId={activeClauseId}
+        pulseKey={audit.id}
+      />
       <StudioCursor />
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-0.5 bg-border/60">
@@ -65,7 +71,28 @@ function App() {
         />
       </div>
 
-      <main className="relative z-10 mx-auto max-w-7xl px-6">
+      <main className="relative z-10 mx-auto max-w-7xl px-6 pt-10">
+        <div className="mb-8 flex flex-wrap items-center gap-2">
+          {SAMPLE_CONTRACTS.map((preset, index) => (
+            <button
+              key={preset.id}
+              type="button"
+              data-cursor="active"
+              onClick={() => {
+                setActiveClauseId(null)
+                setPresetIndex(index)
+              }}
+              className={`rounded-full border px-3.5 py-1.5 font-mono text-xs transition-colors ${
+                index === presetIndex
+                  ? 'border-violet bg-violet text-white'
+                  : 'border-border bg-surface/90 text-muted hover:border-violet/40 hover:text-ink'
+              }`}
+            >
+              {preset.name}
+            </button>
+          ))}
+        </div>
+
         {audit.clauses.map((clause) => (
           <section
             key={clause.id}
