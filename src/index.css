@@ -1,1 +1,43 @@
 @import "tailwindcss";
+
+:root {
+  --background: #F7F7F9;
+  --surface: #FFFFFF;
+  --border: #E4E4E9;
+  --ink: #0E0E11;
+  --muted: #6E6E77;
+  --violet: #7C3AED;
+  --amber: #D97706;
+  --emerald: #059669;
+}
+
+@theme {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-violet: var(--violet);
+  --color-amber: var(--amber);
+  --color-emerald: var(--emerald);
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--background);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+  }
+}
