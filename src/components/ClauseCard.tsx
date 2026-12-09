@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Clock, Copy, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react'
+import { Bookmark, Check, ChevronDown, Clock, Copy, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react'
 import { RISK_LEXICON } from '../data/riskLexicon'
 import type { CounterClauseDraft } from '../lib/counterGenerator'
 import type { AnalyzedClause, RiskLevel, TrapMatch } from '../types/clause'
@@ -8,8 +8,10 @@ export interface ClauseCardProps {
   clause: AnalyzedClause
   counterDraft?: CounterClauseDraft
   isActive: boolean
+  isBookmarked?: boolean
   alignment: 'left' | 'right'
   onFocusClause: (clauseId: string) => void
+  onToggleBookmark?: (clauseId: string) => void
   onLayoutChange?: () => void
 }
 
@@ -191,8 +193,10 @@ export function ClauseCard({
   clause,
   counterDraft,
   isActive,
+  isBookmarked = false,
   alignment,
   onFocusClause,
+  onToggleBookmark,
   onLayoutChange,
 }: ClauseCardProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -272,6 +276,22 @@ export function ClauseCard({
           <span className="text-muted">
             IDX {clause.score.toFixed(2)}
           </span>
+          {onToggleBookmark && (
+            <button
+              type="button"
+              data-cursor="active"
+              aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark clause'}
+              onClick={() => onToggleBookmark(clause.id)}
+              className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] tracking-wider uppercase transition-colors ${
+                isBookmarked
+                  ? 'border-violet bg-violet text-white'
+                  : 'border-border bg-surface text-muted hover:border-violet hover:text-violet'
+              }`}
+            >
+              <Bookmark className="h-3 w-3" />
+              <span>{isBookmarked ? 'Saved' : 'Save'}</span>
+            </button>
+          )}
         </div>
       </div>
 

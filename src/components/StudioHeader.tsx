@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ScanLine } from 'lucide-react'
+import { FileDiff, ScanLine } from 'lucide-react'
 import type { FullContractAudit } from '../lib/auditEngine'
 import type { ContractPreset, RiskLevel } from '../types/clause'
 
@@ -9,6 +9,8 @@ export interface StudioHeaderProps {
   activePresetId: string
   onSelectPreset: (presetId: string) => void
   onOpenStudio?: () => void
+  onOpenNegotiation?: () => void
+  negotiationCount?: number
 }
 
 const RISK_PILL_STYLES: Record<
@@ -51,6 +53,8 @@ export function StudioHeader({
   activePresetId,
   onSelectPreset,
   onOpenStudio,
+  onOpenNegotiation,
+  negotiationCount,
 }: StudioHeaderProps) {
   const coordsRef = useRef<HTMLSpanElement>(null)
 
@@ -149,6 +153,23 @@ export function StudioHeader({
             >
               <ScanLine className="h-3.5 w-3.5" />
               <span>Paste / Scan</span>
+            </button>
+          )}
+
+          {onOpenNegotiation && (
+            <button
+              type="button"
+              data-cursor="active"
+              onClick={onOpenNegotiation}
+              className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-1 font-mono text-[11px] font-medium tracking-wider text-ink uppercase transition-colors hover:border-violet hover:text-violet"
+            >
+              <FileDiff className="h-3.5 w-3.5" />
+              <span>Redlines</span>
+              {typeof negotiationCount === 'number' && (
+                <span className="bg-violet/10 px-1.5 py-0.5 text-[10px] font-semibold text-violet">
+                  {negotiationCount}
+                </span>
+              )}
             </button>
           )}
 

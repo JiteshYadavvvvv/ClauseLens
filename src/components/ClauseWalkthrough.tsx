@@ -10,13 +10,17 @@ gsap.registerPlugin(ScrollTrigger)
 export interface ClauseWalkthroughProps {
   audit: FullContractAudit
   activeClauseId: string | null
+  bookmarkedIds?: string[]
   onActiveClauseChange: (clauseId: string | null) => void
+  onToggleBookmark?: (clauseId: string) => void
 }
 
 export function ClauseWalkthrough({
   audit,
   activeClauseId,
+  bookmarkedIds = [],
   onActiveClauseChange,
+  onToggleBookmark,
 }: ClauseWalkthroughProps) {
   const walkthroughRef = useRef<HTMLDivElement>(null)
 
@@ -104,8 +108,10 @@ export function ClauseWalkthrough({
                   clause={clause}
                   counterDraft={countersByClauseId.get(clause.id)}
                   isActive={activeClauseId === clause.id}
+                  isBookmarked={bookmarkedIds.includes(clause.id)}
                   alignment={alignment}
                   onFocusClause={onActiveClauseChange}
+                  onToggleBookmark={onToggleBookmark}
                   onLayoutChange={handleLayoutChange}
                 />
               </div>

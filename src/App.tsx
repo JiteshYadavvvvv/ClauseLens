@@ -3,6 +3,7 @@ import gsap from 'gsap'
 import { ClauseWalkthrough } from './components/ClauseWalkthrough'
 import { ContractModal } from './components/ContractModal'
 import { KineticHero } from './components/KineticHero'
+import { NegotiationDrawer } from './components/NegotiationDrawer'
 import { PrismCanvas } from './components/PrismCanvas'
 import { StudioCursor } from './components/StudioCursor'
 import { StudioGrid } from './components/StudioGrid'
@@ -51,7 +52,9 @@ function App() {
   const [activeContract, setActiveContract] =
     useState<ActiveContract>(getInitialContract)
   const [activeClauseId, setActiveClauseId] = useState<string | null>(null)
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([])
   const [isStudioOpen, setIsStudioOpen] = useState(false)
+  const [isNegotiationOpen, setIsNegotiationOpen] = useState(false)
   const [scanPulseCount, setScanPulseCount] = useState(0)
 
   const audit = useMemo(
@@ -103,6 +106,7 @@ function App() {
         SAMPLE_CONTRACTS.find((item) => item.id === presetId) ??
         SAMPLE_CONTRACTS[0]
       setActiveClauseId(null)
+      setBookmarkedIds([])
       setActiveContract({
         id: preset.id,
         title: preset.name,
@@ -123,6 +127,7 @@ function App() {
     (title: string, rawText: string) => {
       const nextId = 'custom'
       setActiveClauseId(null)
+      setBookmarkedIds([])
       setActiveContract({
         id: nextId,
         title,
@@ -170,6 +175,14 @@ function App() {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [])
 
+  const handleToggleBookmark = useCallback((clauseId: string) => {
+    setBookmarkedIds((prev) =>
+      prev.includes(clauseId)
+        ? prev.filter((id) => id !== clauseId)
+        : [...prev, clauseId],
+    )
+  }, [])
+
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
       <StudioGrid />
@@ -193,6 +206,12 @@ function App() {
         activePresetId={activeContract.id}
         onSelectPreset={handleSelectPreset}
         onOpenStudio={() => setIsStudioOpen(true)}
+        onOpenNegotiation={() => setIsNegotiationOpen(true)}
+        negotiationCount={
+          bookmarkedIds.length > 0
+            ? bookmarkedIds.length
+            : audit.counts.high + audit.counts.medium
+        }
       />
 
       <TelemetryRail
@@ -208,7 +227,9 @@ function App() {
           <ClauseWalkthrough
             audit={audit}
             activeClauseId={activeClauseId}
+            bookmarkedIds={bookmarkedIds}
             onActiveClauseChange={setActiveClauseId}
+            onToggleBookmark={handleToggleBookmark}
           />
         </div>
       </main>
@@ -221,6 +242,15 @@ function App() {
         onClose={() => setIsStudioOpen(false)}
         onApplyContract={handleApplyContract}
         onResetToPreset={handleResetToPreset}
+      />
+
+      <NegotiationDrawer
+        isOpen={isNegotiationOpen}
+        audit={audit}
+        bookmarkedIds={bookmarkedIds}
+        onToggleBookmark={handleToggleBookmark}
+        onClose={() => setIsNegotiationOpen(false)}
+        onJumpToClause={handleSelectClause}
       />
     </div>
   )
