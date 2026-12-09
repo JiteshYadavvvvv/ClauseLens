@@ -6,6 +6,7 @@ import { PrismCanvas } from './components/PrismCanvas'
 import { StudioCursor } from './components/StudioCursor'
 import { StudioGrid } from './components/StudioGrid'
 import { StudioHeader } from './components/StudioHeader'
+import { TelemetryRail } from './components/TelemetryRail'
 import { SAMPLE_CONTRACTS } from './data/sampleContracts'
 import { analyzeContract } from './lib/auditEngine'
 import { initScroll, type ScrollController } from './lib/scroll'
@@ -78,6 +79,24 @@ function App() {
     clausesSectionRef.current.scrollIntoView({ behavior: 'smooth' })
   }, [])
 
+  const handleSelectClause = useCallback((clauseId: string) => {
+    setActiveClauseId(clauseId)
+    const target = document.querySelector<HTMLElement>(
+      `[data-clause-id="${clauseId}"]`,
+    )
+    if (!target) {
+      return
+    }
+    if (scrollControllerRef.current) {
+      const rect = target.getBoundingClientRect()
+      const targetTop =
+        window.scrollY + rect.top - (window.innerHeight - rect.height) / 2
+      scrollControllerRef.current.lenis.scrollTo(Math.max(0, targetTop))
+      return
+    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [])
+
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
       <StudioGrid />
@@ -100,6 +119,12 @@ function App() {
         presets={SAMPLE_CONTRACTS}
         activePresetId={activePreset.id}
         onSelectPreset={handleSelectPreset}
+      />
+
+      <TelemetryRail
+        clauses={audit.clauses}
+        activeClauseId={activeClauseId}
+        onSelectClause={handleSelectClause}
       />
 
       <main className="relative z-10 mx-auto max-w-7xl px-6">
