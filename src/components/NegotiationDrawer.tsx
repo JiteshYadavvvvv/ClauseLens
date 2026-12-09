@@ -12,19 +12,28 @@ import {
   Check,
   Clock,
   Copy,
+  Download,
   FileDiff,
   Mail,
   X,
 } from 'lucide-react'
-import { RISK_LEXICON } from '../data/riskLexicon'
 import type { FullContractAudit } from '../lib/auditEngine'
 import type { CounterClauseDraft } from '../lib/counterGenerator'
+import {
+  buildNegotiationEmail,
+  type NegotiationTone,
+} from '../lib/emailBuilder'
+import {
+  copyText,
+  downloadTextFile,
+  slugifyFilename,
+} from '../lib/shareState'
 import type {
   AnalyzedClause,
   ExtractedDeadline,
   RiskLevel,
-  TrapMatch,
 } from '../types/clause'
+import { RedlineDiff } from './RedlineDiff'
 
 export interface NegotiationDrawerProps {
   isOpen: boolean
@@ -36,8 +45,6 @@ export interface NegotiationDrawerProps {
 }
 
 type DrawerTab = 'redline' | 'timeline' | 'email'
-type EmailScope = 'auto' | 'bookmarked' | 'flagged'
-type EmailTone = 'collaborative' | 'concise'
 
 interface TimelineEntry {
   deadline: ExtractedDeadline
@@ -52,140 +59,11 @@ const RISK_BADGE: Record<RiskLevel, string> = {
   low: 'border-emerald/35 bg-emerald/10 text-emerald',
 }
 
-interface RedlineSegment {
-  text: string
-  struck: boolean
-}
-
-function buildRedlineSegments(
-  text: string,
-  traps: TrapMatch[],
-): RedlineSegment[] {
-  if (traps.length === 0) {
-    return [{ text, struck: false }]
-  }
-
-  const lower = text.toLowerCase()
-  const ranges: Array<{ start: number; end: number }> = []
-
-  for (const trap of traps) {
-    if (trap.matchedText) {
-      const idx = lower.indexOf(trap.matchedText.toLowerCase())
-      if (idx !== -1) {
-        ranges.push({ start: idx, end: idx + trap.matchedText.length })
-        continue
-      }
-    }
-
-    for (const rule of RISK_LEXICON) {
-      if (rule.category !== trap.category) {
-        continue
-      }
-      for (const phrase of rule.phrases) {
-        const idx = lower.indexOf(phrase.toLowerCase())
-        if (idx !== -1) {
-          ranges.push({ start: idx, end: idx + phrase.length })
-        }
-      }
-    }
-  }
-
-  if (ranges.length === 0) {
-    return [{ text, struck: true }]
-  }
-
-  ranges.sort((a, b) => a.start - b.start || b.end - a.end)
-  const merged: Array<{ start: number; end: number }> = []
-  for (const r of ranges) {
-    const prev = merged[merged.length - 1]
-    if (!prev || r.start >= prev.end) {
-      merged.push({ ...r })
-    } else {
-      prev.end = Math.max(prev.end, r.end)
-    }
-  }
-
-  const result: RedlineSegment[] = []
-  let cursor = 0
-  for (const range of merged) {
-    if (range.start > cursor) {
-      result.push({ text: text.slice(cursor, range.start), struck: false })
-    }
-    result.push({ text: text.slice(range.start, range.end), struck: true })
-    cursor = range.end
-  }
-  if (cursor < text.length) {
-    result.push({ text: text.slice(cursor), struck: false })
-  }
-
-  return result
-}
-
-async function copyToClipboard(value: string): Promise<boolean> {
-  if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(value)
-      return true
-    } catch {
-      return fallbackCopy(value)
-    }
-  }
-  return fallbackCopy(value)
-}
-
-function fallbackCopy(value: string): boolean {
-  try {
-    const area = document.createElement('textarea')
-    area.value = value
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.focus()
-    area.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(area)
-    return ok
-  } catch {
-    return false
-  }
-}
-
-function buildNegotiationEmail(
-  title: string,
-  selectedClauses: AnalyzedClause[],
-  draftsByClauseId: Map<string, CounterClauseDraft>,
-  tone: EmailTone,
-): string {
-  const subject = `Subject: Proposed Clause Revisions — ${title}`
-  const opening =
-    tone === 'collaborative'
-      ? `Hi Team,\n\nThank you for sending over the ${title}. We're excited to move forward together. After reviewing the agreement, we’ve noted a few targeted adjustments to ensure balanced risk and clear operational terms for both sides:`
-      : `Hi Team,\n\nFollowing our review of the ${title}, please find our requested redlines on ${selectedClauses.length} ${selectedClauses.length === 1 ? 'section' : 'sections'} below:`
-
-  const blocks = selectedClauses.map((clause, idx) => {
-    const draft = draftsByClauseId.get(clause.id)
-    const sectionTag = `${idx + 1}. Section ${clause.index} — ${clause.title}`
-    if (!draft) {
-      return `${sectionTag}\n${clause.summary}`
-    }
-    const note =
-      tone === 'collaborative'
-        ? draft.politeNote
-        : `Focus: ${draft.categories.join(', ')}.`
-    return `${sectionTag}\n${note}\n\nProposed Language:\n"${draft.proposedLanguage}"`
-  })
-
-  const closing =
-    tone === 'collaborative'
-      ? `If these adjustments work on your end, we’re ready to sign promptly. Happy to jump on a quick call if helpful.\n\nBest regards,`
-      : `Please let us know once these updates are incorporated so we can finalize signature.\n\nBest regards,`
-
-  if (blocks.length === 0) {
-    return `${subject}\n\n${opening}\n\n(Select or bookmark at least one clause to compile proposed revisions.)\n\n${closing}`
-  }
-
-  return `${subject}\n\n${opening}\n\n${blocks.join('\n\n---\n\n')}\n\n${closing}`
-}
+const EMAIL_TONES: NegotiationTone[] = [
+  'Collaborative',
+  'Firm',
+  'Client-Friendly',
+]
 
 function NegotiationDrawerContent({
   audit,
@@ -200,9 +78,19 @@ function NegotiationDrawerContent({
   const copyTimerRef = useRef<number | null>(null)
 
   const [activeTab, setActiveTab] = useState<DrawerTab>('redline')
-  const [emailScope, setEmailScope] = useState<EmailScope>('auto')
-  const [emailTone, setEmailTone] = useState<EmailTone>('collaborative')
-  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [tone, setTone] = useState<NegotiationTone>('Collaborative')
+  const [counterpartyName, setCounterpartyName] = useState('')
+  const [senderName, setSenderName] = useState('')
+  const [customTitle, setCustomTitle] = useState(audit.title)
+  const [selectedEmailIds, setSelectedEmailIds] = useState<string[]>(() => {
+    if (bookmarkedIds.length > 0) {
+      return bookmarkedIds
+    }
+    return audit.clauses
+      .filter((clause) => clause.risk !== 'low')
+      .map((clause) => clause.id)
+  })
+  const [feedbackKey, setFeedbackKey] = useState<string | null>(null)
 
   const draftsByClauseId = useMemo(() => {
     const map = new Map<string, CounterClauseDraft>()
@@ -215,9 +103,12 @@ function NegotiationDrawerContent({
   const redlineClauses = useMemo(() => {
     const bookmarkSet = new Set(bookmarkedIds)
     return audit.clauses.filter(
-      (clause) => clause.risk !== 'low' || bookmarkSet.has(clause.id),
+      (clause) =>
+        clause.risk !== 'low' ||
+        bookmarkSet.has(clause.id) ||
+        draftsByClauseId.has(clause.id),
     )
-  }, [audit.clauses, bookmarkedIds])
+  }, [audit.clauses, bookmarkedIds, draftsByClauseId])
 
   const timelineEntries = useMemo<TimelineEntry[]>(() => {
     const items: TimelineEntry[] = []
@@ -239,29 +130,29 @@ function NegotiationDrawerContent({
     return items.sort((a, b) => a.days - b.days)
   }, [audit.clauses])
 
-  const emailClauses = useMemo(() => {
-    const bookmarkSet = new Set(bookmarkedIds)
-    const bookmarked = audit.clauses.filter((c) => bookmarkSet.has(c.id))
-    const flagged = audit.clauses.filter((c) => c.risk !== 'low')
-
-    if (emailScope === 'bookmarked') {
-      return bookmarked
-    }
-    if (emailScope === 'flagged') {
-      return flagged
-    }
-    return bookmarked.length > 0 ? bookmarked : flagged
-  }, [audit.clauses, bookmarkedIds, emailScope])
+  const selectedClauses = useMemo(() => {
+    const selectedSet = new Set(selectedEmailIds)
+    return audit.clauses.filter((clause) => selectedSet.has(clause.id))
+  }, [audit.clauses, selectedEmailIds])
 
   const compiledEmail = useMemo(
     () =>
-      buildNegotiationEmail(
-        audit.title,
-        emailClauses,
+      buildNegotiationEmail({
+        contractTitle: customTitle,
+        counterpartyName,
+        senderName,
+        tone,
+        clauses: selectedClauses,
         draftsByClauseId,
-        emailTone,
-      ),
-    [audit.title, emailClauses, draftsByClauseId, emailTone],
+      }),
+    [
+      customTitle,
+      counterpartyName,
+      senderName,
+      tone,
+      selectedClauses,
+      draftsByClauseId,
+    ],
   )
 
   const animateClose = useCallback(() => {
@@ -333,18 +224,48 @@ function NegotiationDrawerContent({
     }
   }, [animateClose])
 
-  const handleCopy = async (key: string, value: string) => {
-    const ok = await copyToClipboard(value)
-    if (!ok) {
-      return
-    }
-    setCopiedKey(key)
+  const triggerFeedback = (key: string) => {
+    setFeedbackKey(key)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }
     copyTimerRef.current = window.setTimeout(() => {
-      setCopiedKey(null)
+      setFeedbackKey(null)
     }, 1800)
+  }
+
+  const handleCopyEmail = async () => {
+    const ok = await copyText(compiledEmail.fullText)
+    if (ok) {
+      triggerFeedback('email-copy')
+    }
+  }
+
+  const handleDownloadEmail = (format: 'txt' | 'md') => {
+    const baseName = `${slugifyFilename(customTitle)}-negotiation-email`
+    if (format === 'txt') {
+      downloadTextFile(
+        `${baseName}.txt`,
+        compiledEmail.fullText,
+        'text/plain;charset=utf-8',
+      )
+      triggerFeedback('email-txt')
+      return
+    }
+    downloadTextFile(
+      `${baseName}.md`,
+      compiledEmail.markdownText,
+      'text/markdown;charset=utf-8',
+    )
+    triggerFeedback('email-md')
+  }
+
+  const toggleEmailClause = (clauseId: string) => {
+    setSelectedEmailIds((prev) =>
+      prev.includes(clauseId)
+        ? prev.filter((id) => id !== clauseId)
+        : [...prev, clauseId],
+    )
   }
 
   const maxTimelineDays =
@@ -370,7 +291,7 @@ function NegotiationDrawerContent({
         data-lenis-prevent
         className="relative z-10 flex h-full w-full max-w-5xl flex-col border-l border-border bg-white/90 shadow-2xl backdrop-blur-2xl"
       >
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-4">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <span className="inline-block h-2.5 w-2.5 bg-violet" />
             <div>
@@ -397,13 +318,13 @@ function NegotiationDrawerContent({
 
         <nav
           aria-label="Negotiation workspace views"
-          className="flex border-b border-border bg-background/75 px-6"
+          className="flex overflow-x-auto border-b border-border bg-background/75 px-4 sm:px-6"
         >
           <button
             type="button"
             data-cursor="active"
             onClick={() => setActiveTab('redline')}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 font-mono text-[11px] font-medium tracking-wider uppercase transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3 font-mono text-[11px] font-medium tracking-wider uppercase transition-colors sm:px-4 ${
               activeTab === 'redline'
                 ? 'border-violet text-ink'
                 : 'border-transparent text-muted hover:text-ink'
@@ -417,7 +338,7 @@ function NegotiationDrawerContent({
             type="button"
             data-cursor="active"
             onClick={() => setActiveTab('timeline')}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 font-mono text-[11px] font-medium tracking-wider uppercase transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3 font-mono text-[11px] font-medium tracking-wider uppercase transition-colors sm:px-4 ${
               activeTab === 'timeline'
                 ? 'border-violet text-ink'
                 : 'border-transparent text-muted hover:text-ink'
@@ -431,18 +352,18 @@ function NegotiationDrawerContent({
             type="button"
             data-cursor="active"
             onClick={() => setActiveTab('email')}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 font-mono text-[11px] font-medium tracking-wider uppercase transition-colors ${
+            className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3 font-mono text-[11px] font-medium tracking-wider uppercase transition-colors sm:px-4 ${
               activeTab === 'email'
                 ? 'border-violet text-ink'
                 : 'border-transparent text-muted hover:text-ink'
             }`}
           >
             <Mail className="h-3.5 w-3.5" />
-            <span>Negotiation Email ({emailClauses.length})</span>
+            <span>Negotiation Email ({selectedClauses.length})</span>
           </button>
         </nav>
 
-        <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           {activeTab === 'redline' && (
             <div className="space-y-6">
               {redlineClauses.length === 0 ? (
@@ -453,10 +374,6 @@ function NegotiationDrawerContent({
                 redlineClauses.map((clause) => {
                   const draft = draftsByClauseId.get(clause.id)
                   const isBookmarked = bookmarkedIds.includes(clause.id)
-                  const segments = buildRedlineSegments(
-                    clause.text,
-                    clause.traps,
-                  )
 
                   return (
                     <article
@@ -464,7 +381,7 @@ function NegotiationDrawerContent({
                       className="border border-border bg-surface"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/60 px-4 py-2.5">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <span className="font-mono text-xs font-semibold text-muted">
                             {String(clause.index).padStart(2, '0')}
                           </span>
@@ -514,65 +431,23 @@ function NegotiationDrawerContent({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                        <div className="p-4">
-                          <div className="mb-2 font-mono text-[10px] tracking-[0.16em] text-violet uppercase">
-                            − Original Redlined
+                      <div className="p-4">
+                        {draft ? (
+                          <div className="space-y-3">
+                            <p className="text-xs leading-relaxed text-muted">
+                              {draft.politeNote}
+                            </p>
+                            <RedlineDiff
+                              originalText={clause.text}
+                              revisedText={draft.proposedLanguage}
+                              risk={clause.risk}
+                            />
                           </div>
-                          <p className="text-[13px] leading-relaxed text-ink/80">
-                            {segments.map((seg, idx) =>
-                              seg.struck ? (
-                                <del
-                                  key={idx}
-                                  className="bg-violet/10 px-1 text-violet/85 line-through decoration-violet/70"
-                                >
-                                  {seg.text}
-                                </del>
-                              ) : (
-                                <span key={idx}>{seg.text}</span>
-                              ),
-                            )}
+                        ) : (
+                          <p className="text-[13px] leading-relaxed text-ink/85">
+                            {clause.text}
                           </p>
-                        </div>
-
-                        <div className="bg-emerald/[0.03] p-4">
-                          <div className="mb-2 flex items-center justify-between gap-2">
-                            <span className="font-mono text-[10px] tracking-[0.16em] text-emerald uppercase">
-                              + Proposed Fair Rewrite
-                            </span>
-                            {draft && (
-                              <button
-                                type="button"
-                                data-cursor="active"
-                                onClick={() =>
-                                  handleCopy(clause.id, draft.proposedLanguage)
-                                }
-                                className={`inline-flex items-center gap-1 border px-2 py-0.5 font-mono text-[10px] uppercase transition-colors ${
-                                  copiedKey === clause.id
-                                    ? 'border-emerald/45 bg-emerald/10 text-emerald'
-                                    : 'border-border bg-surface text-muted hover:border-emerald hover:text-emerald'
-                                }`}
-                              >
-                                {copiedKey === clause.id ? (
-                                  <>
-                                    <Check className="h-3 w-3" />
-                                    <span>Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="h-3 w-3" />
-                                    <span>Copy</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-[13px] leading-relaxed text-ink">
-                            {draft
-                              ? draft.proposedLanguage
-                              : 'Bookmarked clause — no automatic redline required.'}
-                          </p>
-                        </div>
+                        )}
                       </div>
                     </article>
                   )
@@ -605,10 +480,7 @@ function NegotiationDrawerContent({
                     No time-bound notice windows or durations extracted.
                   </p>
                 ) : (
-                  <div
-                    data-lenis-prevent
-                    className="overflow-x-auto pb-2"
-                  >
+                  <div data-lenis-prevent className="overflow-x-auto pb-2">
                     <div className="relative min-w-[760px] pt-16 pb-10">
                       <div className="absolute inset-x-4 top-20 h-px bg-border" />
                       <div className="flex items-start justify-between gap-3 px-2">
@@ -695,88 +567,207 @@ function NegotiationDrawerContent({
           )}
 
           {activeTab === 'email' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
-                    Source:
-                  </span>
-                  {(
-                    [
-                      ['auto', `Auto (${bookmarkedIds.length > 0 ? 'Bookmarked' : 'Flagged'})`],
-                      ['bookmarked', `Bookmarked (${bookmarkedIds.length})`],
-                      ['flagged', `All Flagged (${audit.clauses.filter((c) => c.risk !== 'low').length})`],
-                    ] as Array<[EmailScope, string]>
-                  ).map(([scope, label]) => (
-                    <button
-                      key={scope}
-                      type="button"
-                      data-cursor="active"
-                      onClick={() => setEmailScope(scope)}
-                      className={`border px-2.5 py-1 font-mono text-[10px] uppercase transition-colors ${
-                        emailScope === scope
-                          ? 'border-ink bg-ink text-white'
-                          : 'border-border bg-surface text-muted hover:text-ink'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-3 border border-border bg-surface p-4 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="email-contract-title"
+                    className="mb-1 block font-mono text-[10px] tracking-[0.14em] text-muted uppercase"
+                  >
+                    Contract Title
+                  </label>
+                  <input
+                    id="email-contract-title"
+                    type="text"
+                    value={customTitle}
+                    onChange={(event) => setCustomTitle(event.target.value)}
+                    placeholder="Agreement title"
+                    className="w-full border border-border bg-background/60 px-3 py-2 font-sans text-xs text-ink outline-none focus:border-violet"
+                  />
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
+                <div>
+                  <label
+                    htmlFor="email-counterparty-name"
+                    className="mb-1 block font-mono text-[10px] tracking-[0.14em] text-muted uppercase"
+                  >
+                    Counterparty (Optional)
+                  </label>
+                  <input
+                    id="email-counterparty-name"
+                    type="text"
+                    value={counterpartyName}
+                    onChange={(event) => setCounterpartyName(event.target.value)}
+                    placeholder="e.g. Alex / Legal Team"
+                    className="w-full border border-border bg-background/60 px-3 py-2 font-sans text-xs text-ink outline-none focus:border-violet"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="email-sender-name"
+                    className="mb-1 block font-mono text-[10px] tracking-[0.14em] text-muted uppercase"
+                  >
+                    Your Name (Optional)
+                  </label>
+                  <input
+                    id="email-sender-name"
+                    type="text"
+                    value={senderName}
+                    onChange={(event) => setSenderName(event.target.value)}
+                    placeholder="e.g. Jordan Rivera"
+                    className="w-full border border-border bg-background/60 px-3 py-2 font-sans text-xs text-ink outline-none focus:border-violet"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface p-4">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
                     Tone:
                   </span>
-                  {(['collaborative', 'concise'] as EmailTone[]).map((tone) => (
+                  {EMAIL_TONES.map((option) => (
                     <button
-                      key={tone}
+                      key={option}
                       type="button"
                       data-cursor="active"
-                      onClick={() => setEmailTone(tone)}
+                      onClick={() => setTone(option)}
                       className={`border px-2.5 py-1 font-mono text-[10px] uppercase transition-colors ${
-                        emailTone === tone
+                        tone === option
                           ? 'border-violet bg-violet text-white'
                           : 'border-border bg-surface text-muted hover:text-ink'
                       }`}
                     >
-                      {tone}
+                      {option}
                     </button>
                   ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                  <button
+                    type="button"
+                    data-cursor="active"
+                    onClick={() =>
+                      setSelectedEmailIds(
+                        audit.clauses
+                          .filter((c) => c.risk !== 'low')
+                          .map((c) => c.id),
+                      )
+                    }
+                    className="border border-border bg-background px-2 py-1 text-ink uppercase hover:border-violet hover:text-violet"
+                  >
+                    Select Flagged
+                  </button>
+                  {bookmarkedIds.length > 0 && (
+                    <button
+                      type="button"
+                      data-cursor="active"
+                      onClick={() => setSelectedEmailIds(bookmarkedIds)}
+                      className="border border-border bg-background px-2 py-1 text-violet uppercase hover:border-violet"
+                    >
+                      Bookmarked ({bookmarkedIds.length})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-cursor="active"
+                    onClick={() => setSelectedEmailIds([])}
+                    className="border border-border bg-background px-2 py-1 text-muted uppercase hover:text-ink"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <div className="border border-border bg-surface p-4">
+                <div className="mb-2.5 font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
+                  Included Clauses ({selectedClauses.length})
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {redlineClauses.map((clause) => {
+                    const checked = selectedEmailIds.includes(clause.id)
+                    return (
+                      <button
+                        key={clause.id}
+                        type="button"
+                        data-cursor="active"
+                        onClick={() => toggleEmailClause(clause.id)}
+                        className={`inline-flex items-center gap-1.5 border px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                          checked
+                            ? 'border-ink bg-ink text-white'
+                            : 'border-border bg-background text-muted hover:border-ink hover:text-ink'
+                        }`}
+                      >
+                        <span>{String(clause.index).padStart(2, '0')}</span>
+                        <span>{clause.title}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
               <div className="border border-border bg-surface">
-                <div className="flex items-center justify-between border-b border-border bg-background/60 px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-4 py-2.5">
                   <span className="font-mono text-[10px] tracking-[0.16em] text-muted uppercase">
-                    Compiled Negotiation Draft
+                    Compiled Negotiation Email
                   </span>
-                  <button
-                    type="button"
-                    data-cursor="active"
-                    onClick={() => handleCopy('full-email', compiledEmail)}
-                    className={`inline-flex items-center gap-1.5 border px-3 py-1 font-mono text-[11px] font-medium uppercase transition-colors ${
-                      copiedKey === 'full-email'
-                        ? 'border-emerald/45 bg-emerald/10 text-emerald'
-                        : 'border-ink bg-ink text-white hover:border-violet hover:bg-violet'
-                    }`}
-                  >
-                    {copiedKey === 'full-email' ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Copied Email</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>Copy Full Email</span>
-                      </>
-                    )}
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-cursor="active"
+                      onClick={() => void handleCopyEmail()}
+                      className={`inline-flex items-center gap-1.5 border px-3 py-1 font-mono text-[10px] font-medium uppercase transition-colors ${
+                        feedbackKey === 'email-copy'
+                          ? 'border-emerald/45 bg-emerald/10 text-emerald'
+                          : 'border-ink bg-ink text-white hover:border-violet hover:bg-violet'
+                      }`}
+                    >
+                      {feedbackKey === 'email-copy' ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy Email</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      data-cursor="active"
+                      onClick={() => handleDownloadEmail('txt')}
+                      className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[10px] uppercase transition-colors ${
+                        feedbackKey === 'email-txt'
+                          ? 'border-emerald/45 bg-emerald/10 text-emerald'
+                          : 'border-border bg-surface text-ink hover:border-violet hover:text-violet'
+                      }`}
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>.TXT</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-cursor="active"
+                      onClick={() => handleDownloadEmail('md')}
+                      className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[10px] uppercase transition-colors ${
+                        feedbackKey === 'email-md'
+                          ? 'border-emerald/45 bg-emerald/10 text-emerald'
+                          : 'border-border bg-surface text-ink hover:border-violet hover:text-violet'
+                      }`}
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>.MD</span>
+                    </button>
+                  </div>
                 </div>
 
-                <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap p-5 font-mono text-xs leading-relaxed text-ink">
-                  {compiledEmail}
+                <pre className="max-h-[380px] overflow-auto whitespace-pre-wrap p-5 font-mono text-xs leading-relaxed text-ink">
+                  {compiledEmail.fullText}
                 </pre>
               </div>
             </div>
@@ -796,4 +787,3 @@ export function NegotiationDrawer({
   }
   return <NegotiationDrawerContent {...rest} />
 }
-

@@ -3,6 +3,7 @@ import gsap from 'gsap'
 import { ClauseWalkthrough } from './components/ClauseWalkthrough'
 import { ContractModal } from './components/ContractModal'
 import { ExportBar } from './components/ExportBar'
+import { GeminiKeyModal } from './components/GeminiKeyModal'
 import { KineticHero } from './components/KineticHero'
 import { NegotiationDrawer } from './components/NegotiationDrawer'
 import { PrismCanvas } from './components/PrismCanvas'
@@ -13,11 +14,20 @@ import { TelemetryRail } from './components/TelemetryRail'
 import { SAMPLE_CONTRACTS } from './data/sampleContracts'
 import {
   analyzeContract,
+  type FullContractAudit,
   loadActiveContractState,
   resetContractEdits,
   saveActiveContractState,
   saveCustomEdit,
 } from './lib/auditEngine'
+import {
+  analyzeClauseWithGemini,
+  analyzeContractWithGemini,
+  clearGeminiConfig,
+  type GeminiConfig,
+  loadGeminiConfig,
+  saveGeminiConfig,
+} from './lib/geminiAnalyzer'
 import { initScroll, type ScrollController } from './lib/scroll'
 import { parseShareFromHash } from './lib/shareState'
 import type { ContractPreset } from './types/clause'
@@ -26,6 +36,12 @@ interface ActiveContract {
   id: string
   title: string
   text: string
+}
+
+interface GeminiOverrideState {
+  baseAuditId: string
+  audit: FullContractAudit
+  aiClauseIds: string[]
 }
 
 function getInitialContract(): ActiveContract {
@@ -50,6 +66,7 @@ function App() {
   const progressRef = useRef<HTMLDivElement>(null)
   const clausesSectionRef = useRef<HTMLDivElement>(null)
   const scrollControllerRef = useRef<ScrollController | null>(null)
+  const abortControllerRef = useRef<AbortController | null>(null)
 
   const [activeContract, setActiveContract] =
     useState<ActiveContract>(getInitialContract)
@@ -57,11 +74,75 @@ function App() {
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([])
   const [isStudioOpen, setIsStudioOpen] = useState(false)
   const [isNegotiationOpen, setIsNegotiationOpen] = useState(false)
+  const [isGeminiModalOpen, setIsGeminiModalOpen] = useState(false)
   const [scanPulseCount, setScanPulseCount] = useState(0)
 
-  const audit = useMemo(
+  const [geminiConfig, setGeminiConfig] =
+    useState<GeminiConfig>(loadGeminiConfig)
+  const [geminiOverride, setGeminiOverride] =
+    useState<GeminiOverrideState | null>(null)
+  const [isAiAnalyzing, setIsAiAnalyzing] = useState(false)
+  const [aiLoadingClauseId, setAiLoadingClauseId] = useState<string | null>(
+    null,
+  )
+  const [aiError, setAiError] = useState<string | null>(null)
+
+  const baseAudit = useMemo(
     () => analyzeContract(activeContract.title, activeContract.text),
     [activeContract.title, activeContract.text],
+  )
+
+  const audit = useMemo(() => {
+    if (geminiOverride && geminiOverride.baseAuditId === baseAudit.id) {
+      return geminiOverride.audit
+    }
+    return baseAudit
+  }, [baseAudit, geminiOverride])
+
+  const aiClauseIds = useMemo(() => {
+    if (geminiOverride && geminiOverride.baseAuditId === baseAudit.id) {
+      return geminiOverride.aiClauseIds
+    }
+    return []
+  }, [baseAudit.id, geminiOverride])
+
+  const runFullGeminiAnalysis = useCallback(
+    async (targetAudit: FullContractAudit, apiKey: string) => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+      const controller = new AbortController()
+      abortControllerRef.current = controller
+      setIsAiAnalyzing(true)
+      setAiError(null)
+
+      const outcome = await analyzeContractWithGemini(
+        targetAudit,
+        apiKey,
+        controller.signal,
+      )
+
+      if (controller.signal.aborted) {
+        return
+      }
+
+      setIsAiAnalyzing(false)
+
+      if (outcome.source === 'gemini') {
+        setGeminiOverride({
+          baseAuditId: targetAudit.id,
+          audit: outcome.audit,
+          aiClauseIds: outcome.aiClauseIds,
+        })
+        setScanPulseCount((count) => count + 1)
+        return
+      }
+
+      if (outcome.error) {
+        setAiError(outcome.error)
+      }
+    },
+    [],
   )
 
   useEffect(() => {
@@ -113,6 +194,9 @@ function App() {
       ctx.revert()
       scroll.destroy()
       scrollControllerRef.current = null
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
     }
   }, [])
 
@@ -136,6 +220,8 @@ function App() {
         SAMPLE_CONTRACTS[0]
       setActiveClauseId(null)
       setBookmarkedIds([])
+      setGeminiOverride(null)
+      setAiError(null)
       setActiveContract({
         id: preset.id,
         title: preset.name,
@@ -148,8 +234,13 @@ function App() {
       })
       setScanPulseCount((count) => count + 1)
       scrollToTop()
+
+      if (geminiConfig.enabled && geminiConfig.apiKey) {
+        const nextBase = analyzeContract(preset.name, preset.text)
+        void runFullGeminiAnalysis(nextBase, geminiConfig.apiKey)
+      }
     },
-    [scrollToTop],
+    [geminiConfig.apiKey, geminiConfig.enabled, runFullGeminiAnalysis, scrollToTop],
   )
 
   const handleApplyContract = useCallback(
@@ -157,6 +248,8 @@ function App() {
       const nextId = 'custom'
       setActiveClauseId(null)
       setBookmarkedIds([])
+      setGeminiOverride(null)
+      setAiError(null)
       setActiveContract({
         id: nextId,
         title,
@@ -165,13 +258,91 @@ function App() {
       saveCustomEdit(nextId, rawText, title)
       setScanPulseCount((count) => count + 1)
       scrollToTop()
+
+      if (geminiConfig.enabled && geminiConfig.apiKey) {
+        const nextBase = analyzeContract(title, rawText)
+        void runFullGeminiAnalysis(nextBase, geminiConfig.apiKey)
+      }
     },
-    [scrollToTop],
+    [geminiConfig.apiKey, geminiConfig.enabled, runFullGeminiAnalysis, scrollToTop],
   )
 
   const handleResetToPreset = useCallback((preset: ContractPreset) => {
     resetContractEdits(preset.id)
   }, [])
+
+  const handleSaveGeminiConfig = useCallback(
+    (nextConfig: GeminiConfig, triggerDeepScan: boolean) => {
+      const saved = saveGeminiConfig(nextConfig)
+      setGeminiConfig(saved)
+      setAiError(null)
+
+      if (!saved.enabled || !saved.apiKey) {
+        if (abortControllerRef.current) {
+          abortControllerRef.current.abort()
+        }
+        setIsAiAnalyzing(false)
+        setGeminiOverride(null)
+        setScanPulseCount((count) => count + 1)
+        return
+      }
+
+      if (triggerDeepScan) {
+        void runFullGeminiAnalysis(baseAudit, saved.apiKey)
+      }
+    },
+    [baseAudit, runFullGeminiAnalysis],
+  )
+
+  const handleClearGeminiKey = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+    setGeminiConfig(clearGeminiConfig())
+    setGeminiOverride(null)
+    setIsAiAnalyzing(false)
+    setAiLoadingClauseId(null)
+    setAiError(null)
+    setScanPulseCount((count) => count + 1)
+  }, [])
+
+  const handleAnalyzeClauseWithAi = useCallback(
+    async (clauseId: string) => {
+      if (!geminiConfig.enabled || !geminiConfig.apiKey) {
+        setIsGeminiModalOpen(true)
+        return
+      }
+
+      setAiLoadingClauseId(clauseId)
+      setAiError(null)
+
+      const outcome = await analyzeClauseWithGemini(
+        audit,
+        clauseId,
+        geminiConfig.apiKey,
+      )
+
+      setAiLoadingClauseId(null)
+
+      if (outcome.source === 'gemini') {
+        const mergedIds = Array.from(
+          new Set([...aiClauseIds, ...outcome.aiClauseIds]),
+        )
+        setGeminiOverride({
+          baseAuditId: baseAudit.id,
+          audit: outcome.audit,
+          aiClauseIds: mergedIds,
+        })
+        setScanPulseCount((count) => count + 1)
+        return
+      }
+
+      if (outcome.error) {
+        setAiError(outcome.error)
+      }
+    },
+    [aiClauseIds, audit, baseAudit.id, geminiConfig.apiKey, geminiConfig.enabled],
+  )
 
   const handleExplore = useCallback(() => {
     if (!clausesSectionRef.current) {
@@ -253,6 +424,9 @@ function App() {
         onSelectPreset={handleSelectPreset}
         onOpenStudio={() => setIsStudioOpen(true)}
         onOpenNegotiation={() => setIsNegotiationOpen(true)}
+        onOpenGemini={() => setIsGeminiModalOpen(true)}
+        geminiActive={geminiConfig.enabled && Boolean(geminiConfig.apiKey)}
+        geminiAnalyzing={isAiAnalyzing}
         negotiationCount={
           bookmarkedIds.length > 0
             ? bookmarkedIds.length
@@ -274,8 +448,11 @@ function App() {
             audit={audit}
             activeClauseId={activeClauseId}
             bookmarkedIds={bookmarkedIds}
+            aiClauseIds={aiClauseIds}
+            aiLoadingClauseId={aiLoadingClauseId}
             onActiveClauseChange={setActiveClauseId}
             onToggleBookmark={handleToggleBookmark}
+            onAnalyzeClauseWithAi={handleAnalyzeClauseWithAi}
           />
         </div>
 
@@ -307,6 +484,16 @@ function App() {
         onToggleBookmark={handleToggleBookmark}
         onClose={() => setIsNegotiationOpen(false)}
         onJumpToClause={handleSelectClause}
+      />
+
+      <GeminiKeyModal
+        isOpen={isGeminiModalOpen}
+        config={geminiConfig}
+        isAnalyzing={isAiAnalyzing}
+        lastError={aiError}
+        onClose={() => setIsGeminiModalOpen(false)}
+        onSaveConfig={handleSaveGeminiConfig}
+        onClearKey={handleClearGeminiKey}
       />
     </div>
   )

@@ -11,16 +11,22 @@ export interface ClauseWalkthroughProps {
   audit: FullContractAudit
   activeClauseId: string | null
   bookmarkedIds?: string[]
+  aiClauseIds?: string[]
+  aiLoadingClauseId?: string | null
   onActiveClauseChange: (clauseId: string | null) => void
   onToggleBookmark?: (clauseId: string) => void
+  onAnalyzeClauseWithAi?: (clauseId: string) => void
 }
 
 export function ClauseWalkthrough({
   audit,
   activeClauseId,
   bookmarkedIds = [],
+  aiClauseIds = [],
+  aiLoadingClauseId = null,
   onActiveClauseChange,
   onToggleBookmark,
+  onAnalyzeClauseWithAi,
 }: ClauseWalkthroughProps) {
   const walkthroughRef = useRef<HTMLDivElement>(null)
 
@@ -109,9 +115,12 @@ export function ClauseWalkthrough({
                   counterDraft={countersByClauseId.get(clause.id)}
                   isActive={activeClauseId === clause.id}
                   isBookmarked={bookmarkedIds.includes(clause.id)}
+                  isAiEnriched={aiClauseIds.includes(clause.id)}
+                  isAiLoading={aiLoadingClauseId === clause.id}
                   alignment={alignment}
                   onFocusClause={onActiveClauseChange}
                   onToggleBookmark={onToggleBookmark}
+                  onAnalyzeClauseWithAi={onAnalyzeClauseWithAi}
                   onLayoutChange={handleLayoutChange}
                 />
               </div>

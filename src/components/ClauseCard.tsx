@@ -3,15 +3,19 @@ import { Bookmark, Check, ChevronDown, Clock, Copy, ShieldAlert, ShieldCheck, Sp
 import { RISK_LEXICON } from '../data/riskLexicon'
 import type { CounterClauseDraft } from '../lib/counterGenerator'
 import type { AnalyzedClause, RiskLevel, TrapMatch } from '../types/clause'
+import { RedlineDiff } from './RedlineDiff'
 
 export interface ClauseCardProps {
   clause: AnalyzedClause
   counterDraft?: CounterClauseDraft
   isActive: boolean
   isBookmarked?: boolean
+  isAiEnriched?: boolean
+  isAiLoading?: boolean
   alignment: 'left' | 'right'
   onFocusClause: (clauseId: string) => void
   onToggleBookmark?: (clauseId: string) => void
+  onAnalyzeClauseWithAi?: (clauseId: string) => void
   onLayoutChange?: () => void
 }
 
@@ -194,9 +198,12 @@ export function ClauseCard({
   counterDraft,
   isActive,
   isBookmarked = false,
+  isAiEnriched = false,
+  isAiLoading = false,
   alignment,
   onFocusClause,
   onToggleBookmark,
+  onAnalyzeClauseWithAi,
   onLayoutChange,
 }: ClauseCardProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -261,6 +268,12 @@ export function ClauseCard({
             <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
             {meta.label}
           </span>
+          {isAiEnriched && (
+            <span className="inline-flex items-center gap-1 border border-violet/35 bg-violet/10 px-2 py-0.5 font-mono text-[10px] font-medium tracking-wider text-violet uppercase">
+              <Sparkles className="h-2.5 w-2.5" />
+              AI
+            </span>
+          )}
           <span className="font-mono text-[10px] tracking-wider text-muted uppercase">
             {alignment === 'left' ? 'L-CHANNEL' : 'R-CHANNEL'}
           </span>
@@ -276,6 +289,18 @@ export function ClauseCard({
           <span className="text-muted">
             IDX {clause.score.toFixed(2)}
           </span>
+          {onAnalyzeClauseWithAi && (
+            <button
+              type="button"
+              data-cursor="active"
+              disabled={isAiLoading}
+              onClick={() => onAnalyzeClauseWithAi(clause.id)}
+              className="inline-flex items-center gap-1 border border-border bg-surface px-2 py-0.5 text-[10px] tracking-wider text-ink uppercase transition-colors hover:border-violet hover:text-violet disabled:opacity-50 print:hidden"
+            >
+              <Sparkles className="h-3 w-3 text-violet" />
+              <span>{isAiLoading ? 'AI...' : 'Deep AI'}</span>
+            </button>
+          )}
           {onToggleBookmark && (
             <button
               type="button"
@@ -397,9 +422,11 @@ export function ClauseCard({
                   <p className="text-xs leading-relaxed text-muted">
                     {counterDraft.politeNote}
                   </p>
-                  <div className="border border-border bg-surface p-3.5 font-sans text-[13px] leading-relaxed text-ink">
-                    {counterDraft.proposedLanguage}
-                  </div>
+                  <RedlineDiff
+                    originalText={clause.text}
+                    revisedText={counterDraft.proposedLanguage}
+                    risk={clause.risk}
+                  />
                   <div className="flex flex-wrap items-center gap-2 print:hidden">
                     <button
                       type="button"

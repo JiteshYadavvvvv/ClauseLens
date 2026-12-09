@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { FileDiff, ScanLine } from 'lucide-react'
+import { FileDiff, ScanLine, Sparkles } from 'lucide-react'
 import type { FullContractAudit } from '../lib/auditEngine'
 import type { ContractPreset, RiskLevel } from '../types/clause'
 
@@ -10,6 +10,9 @@ export interface StudioHeaderProps {
   onSelectPreset: (presetId: string) => void
   onOpenStudio?: () => void
   onOpenNegotiation?: () => void
+  onOpenGemini?: () => void
+  geminiActive?: boolean
+  geminiAnalyzing?: boolean
   negotiationCount?: number
 }
 
@@ -54,6 +57,9 @@ export function StudioHeader({
   onSelectPreset,
   onOpenStudio,
   onOpenNegotiation,
+  onOpenGemini,
+  geminiActive = false,
+  geminiAnalyzing = false,
   negotiationCount,
 }: StudioHeaderProps) {
   const coordsRef = useRef<HTMLSpanElement>(null)
@@ -144,6 +150,28 @@ export function StudioHeader({
         </nav>
 
         <div className="order-2 flex items-center gap-2 sm:order-3">
+          {onOpenGemini && (
+            <button
+              type="button"
+              data-cursor="active"
+              onClick={onOpenGemini}
+              className={`inline-flex items-center gap-1.5 border px-2.5 py-1 font-mono text-[10px] font-medium tracking-wider uppercase transition-colors sm:px-3 sm:text-[11px] ${
+                geminiActive
+                  ? 'border-violet bg-violet/10 text-violet hover:bg-violet hover:text-white'
+                  : 'border-border bg-surface text-muted hover:border-violet hover:text-violet'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">
+                {geminiAnalyzing
+                  ? 'AI Scan...'
+                  : geminiActive
+                    ? 'AI: Neon'
+                    : 'AI Key'}
+              </span>
+            </button>
+          )}
+
           {onOpenStudio && (
             <button
               type="button"
