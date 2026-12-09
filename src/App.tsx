@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import gsap from 'gsap'
+import { PrismCanvas } from './components/PrismCanvas'
 import { StudioCursor } from './components/StudioCursor'
 import { StudioGrid } from './components/StudioGrid'
 import { initScroll } from './lib/scroll'
@@ -70,6 +71,7 @@ function App() {
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
       <StudioGrid />
+      <PrismCanvas />
       <StudioCursor />
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-0.5 bg-border/60">
