@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import gsap from 'gsap'
+import { ClauseWalkthrough } from './components/ClauseWalkthrough'
 import { KineticHero } from './components/KineticHero'
 import { PrismCanvas } from './components/PrismCanvas'
 import { StudioCursor } from './components/StudioCursor'
@@ -8,13 +9,6 @@ import { StudioHeader } from './components/StudioHeader'
 import { SAMPLE_CONTRACTS } from './data/sampleContracts'
 import { analyzeContract } from './lib/auditEngine'
 import { initScroll, type ScrollController } from './lib/scroll'
-import type { RiskLevel } from './types/clause'
-
-const RISK_BADGE_STYLES: Record<RiskLevel, string> = {
-  high: 'text-violet border-violet/30 bg-violet/5',
-  medium: 'text-amber border-amber/30 bg-amber/5',
-  low: 'text-emerald border-emerald/30 bg-emerald/5',
-}
 
 function App() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -66,12 +60,12 @@ function App() {
     }
   }, [])
 
-  const handleSelectPreset = (presetId: string) => {
+  const handleSelectPreset = useCallback((presetId: string) => {
     setActiveClauseId(null)
     setActivePresetId(presetId)
-  }
+  }, [])
 
-  const handleExplore = () => {
+  const handleExplore = useCallback(() => {
     if (!clausesSectionRef.current) {
       return
     }
@@ -82,7 +76,7 @@ function App() {
       return
     }
     clausesSectionRef.current.scrollIntoView({ behavior: 'smooth' })
-  }
+  }, [])
 
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
@@ -112,36 +106,11 @@ function App() {
         <KineticHero audit={audit} onExplore={handleExplore} />
 
         <div ref={clausesSectionRef}>
-          {audit.clauses.map((clause) => (
-            <section
-              key={clause.id}
-              className="flex min-h-[70vh] flex-col justify-center border-b border-border/65 py-20 last:border-b-0"
-            >
-              <div
-                data-cursor="active"
-                onMouseEnter={() => setActiveClauseId(clause.id)}
-                onMouseLeave={() => setActiveClauseId(null)}
-                className="max-w-xl border border-border bg-surface/90 p-8 shadow-xs backdrop-blur-xs transition-colors hover:border-violet/40"
-              >
-                <div className="mb-4 flex items-center gap-3">
-                  <span className="font-mono text-xs text-muted">
-                    {String(clause.index).padStart(2, '0')}
-                  </span>
-                  <span
-                    className={`border px-2.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider ${RISK_BADGE_STYLES[clause.risk]}`}
-                  >
-                    {clause.risk}
-                  </span>
-                </div>
-                <h2 className="text-xl font-semibold tracking-tight text-ink">
-                  {clause.title}
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {clause.summary}
-                </p>
-              </div>
-            </section>
-          ))}
+          <ClauseWalkthrough
+            audit={audit}
+            activeClauseId={activeClauseId}
+            onActiveClauseChange={setActiveClauseId}
+          />
         </div>
       </main>
     </div>
