@@ -1,7 +1,13 @@
 import { Environment, Lightformer, MeshTransmissionMaterial } from '@react-three/drei'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { Component, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
+import type { AnalyzedClause, ContractAudit, RiskLevel } from '../types/clause'
+
+export interface PrismCanvasProps {
+  audit?: ContractAudit | null
+  activeClauseId?: string | null
+}
 
 const FOG_COLOR = '#F7F7F9'
 const TRANSMISSION_BG = new THREE.Color(FOG_COLOR)
@@ -47,14 +53,24 @@ class CanvasErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
-function PrismFallback() {
+function getFallbackDotClass(risk: RiskLevel): string {
+  if (risk === 'high') {
+    return 'bg-[#7C3AED] shadow-[0_0_8px_rgba(124,58,237,0.5)]'
+  }
+  if (risk === 'medium') {
+    return 'bg-[#D97706]'
+  }
+  return 'bg-white border border-border'
+}
+
+function PrismFallback({ clauses }: { clauses: AnalyzedClause[] }) {
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[1] flex items-center justify-center overflow-hidden"
     >
-      <div className="relative flex h-80 w-80 items-center justify-center">
-        <div className="absolute h-64 w-64 rounded-full bg-[#7C3AED]/[0.06] blur-3xl" />
+      <div className="relative flex h-96 w-96 items-center justify-center">
+        <div className="absolute h-72 w-72 rounded-full bg-[#7C3AED]/[0.06] blur-3xl" />
         <svg
           viewBox="0 0 240 240"
           className="h-64 w-64 opacity-70"
@@ -99,6 +115,19 @@ function PrismFallback() {
             </linearGradient>
           </defs>
         </svg>
+
+        {clauses.map((clause, index) => {
+          const angle = (index / Math.max(1, clauses.length)) * Math.PI * 2
+          const x = Math.cos(angle) * 148
+          const y = Math.sin(angle) * 112 + Math.sin(angle * 2) * 18
+          return (
+            <span
+              key={clause.id}
+              style={{ transform: `translate(${x}px, ${y}px)` }}
+              className={`absolute h-2.5 w-2.5 rounded-sm ${getFallbackDotClass(clause.risk)}`}
+            />
+          )
+        })}
       </div>
     </div>
   )
@@ -129,14 +158,14 @@ function RefractivePrism({ reducedMotion }: { reducedMotion: boolean }) {
 
     if (groupRef.current) {
       groupRef.current.position.y =
-        Math.sin(state.clock.elapsedTime * 0.55) * 0.08
+        Math.sin(state.clock.elapsedTime * 0.55) * 0.07
     }
   })
 
   return (
     <group ref={groupRef} position={[0, 0, 0]}>
-      <mesh ref={outerRef} scale={[0.96, 1.28, 0.96]}>
-        <icosahedronGeometry args={[1.38, 0]} />
+      <mesh ref={outerRef} scale={[0.92, 1.24, 0.92]}>
+        <icosahedronGeometry args={[1.28, 0]} />
         <MeshTransmissionMaterial
           transmission={0.94}
           ior={1.48}
@@ -158,8 +187,8 @@ function RefractivePrism({ reducedMotion }: { reducedMotion: boolean }) {
         />
       </mesh>
 
-      <mesh ref={coreRef} scale={[0.9, 1.18, 0.9]}>
-        <octahedronGeometry args={[0.56, 0]} />
+      <mesh ref={coreRef} scale={[0.88, 1.15, 0.88]}>
+        <octahedronGeometry args={[0.52, 0]} />
         <meshStandardMaterial
           color="#7C3AED"
           wireframe
@@ -171,10 +200,213 @@ function RefractivePrism({ reducedMotion }: { reducedMotion: boolean }) {
   )
 }
 
+interface ShardDescriptor {
+  id: string
+  risk: RiskLevel
+  position: [number, number, number]
+  rotation: [number, number, number]
+  phase: number
+  spinSpeed: number
+}
+
+function ClauseShard({
+  shard,
+  isFocused,
+  reducedMotion,
+}: {
+  shard: ShardDescriptor
+  isFocused: boolean
+  reducedMotion: boolean
+}) {
+  const groupRef = useRef<THREE.Group>(null)
+  const spinRef = useRef<THREE.Group>(null)
+
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05)
+
+    if (groupRef.current) {
+      const targetScale = isFocused ? 1.24 : 1
+      const current = groupRef.current.scale.x
+      const next = THREE.MathUtils.lerp(current, targetScale, dt * 6)
+      groupRef.current.scale.setScalar(next)
+
+      if (!reducedMotion) {
+        groupRef.current.position.y =
+          shard.position[1] +
+          Math.sin(state.clock.elapsedTime * 0.95 + shard.phase) * 0.08
+      }
+    }
+
+    if (spinRef.current && !reducedMotion) {
+      spinRef.current.rotation.y += dt * shard.spinSpeed
+    }
+  })
+
+  if (shard.risk === 'high') {
+    return (
+      <group
+        ref={groupRef}
+        position={shard.position}
+        rotation={shard.rotation}
+      >
+        <group ref={spinRef}>
+          <mesh scale={[0.56, 1.95, 0.56]}>
+            <octahedronGeometry args={[0.24, 0]} />
+            <meshPhysicalMaterial
+              color="#7C3AED"
+              emissive="#7C3AED"
+              emissiveIntensity={0.24}
+              roughness={0.12}
+              metalness={0.08}
+              transmission={0.54}
+              thickness={0.9}
+              ior={1.54}
+              clearcoat={1}
+              clearcoatRoughness={0.06}
+              transparent
+              opacity={0.92}
+            />
+          </mesh>
+          <mesh scale={[0.42, 1.45, 0.42]}>
+            <octahedronGeometry args={[0.12, 0]} />
+            <meshStandardMaterial
+              color="#DDD6FE"
+              emissive="#7C3AED"
+              emissiveIntensity={1.85}
+              toneMapped={false}
+            />
+          </mesh>
+        </group>
+      </group>
+    )
+  }
+
+  if (shard.risk === 'medium') {
+    return (
+      <group
+        ref={groupRef}
+        position={shard.position}
+        rotation={shard.rotation}
+      >
+        <group ref={spinRef}>
+          <mesh rotation={[0.18, 0.4, 0.1]}>
+            <cylinderGeometry args={[0.15, 0.17, 0.46, 3, 1]} />
+            <meshPhysicalMaterial
+              color="#D97706"
+              emissive="#D97706"
+              emissiveIntensity={0.26}
+              roughness={0.16}
+              metalness={0.06}
+              transmission={0.56}
+              thickness={0.85}
+              ior={1.48}
+              clearcoat={0.9}
+              clearcoatRoughness={0.1}
+              transparent
+              opacity={0.9}
+            />
+          </mesh>
+        </group>
+      </group>
+    )
+  }
+
+  return (
+    <group ref={groupRef} position={shard.position} rotation={shard.rotation}>
+      <group ref={spinRef}>
+        <mesh>
+          <boxGeometry args={[0.3, 0.4, 0.052]} />
+          <meshPhysicalMaterial
+            color="#FFFFFF"
+            roughness={0.34}
+            metalness={0.02}
+            transmission={0.78}
+            thickness={0.45}
+            ior={1.45}
+            clearcoat={0.5}
+            clearcoatRoughness={0.28}
+            transparent
+            opacity={0.86}
+          />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+function ClauseShardHelix({
+  clauses,
+  activeClauseId,
+  reducedMotion,
+}: {
+  clauses: AnalyzedClause[]
+  activeClauseId?: string | null
+  reducedMotion: boolean
+}) {
+  const helixRef = useRef<THREE.Group>(null)
+
+  const shards = useMemo<ShardDescriptor[]>(() => {
+    const count = clauses.length
+    if (count === 0) {
+      return []
+    }
+
+    return clauses.map((clause, index) => {
+      const t = count > 1 ? index / (count - 1) : 0.5
+      const angle = (index / count) * Math.PI * 2
+      const radius = 2.48 + (index % 2) * 0.22
+      const helixWave = Math.sin(angle * 2) * 0.34
+      const helixDrift = (t - 0.5) * 0.72
+      const x = Math.cos(angle) * radius
+      const z = Math.sin(angle) * radius
+      const y = helixWave + helixDrift
+
+      return {
+        id: clause.id,
+        risk: clause.risk,
+        position: [x, y, z],
+        rotation: [
+          0.16 * Math.cos(angle),
+          -angle + Math.PI / 2,
+          0.14 * Math.sin(angle),
+        ],
+        phase: index * 0.85,
+        spinSpeed:
+          clause.risk === 'high' ? 0.42 : clause.risk === 'medium' ? 0.28 : 0.16,
+      }
+    })
+  }, [clauses])
+
+  useFrame((_, delta) => {
+    if (reducedMotion || !helixRef.current) {
+      return
+    }
+    const dt = Math.min(delta, 0.05)
+    helixRef.current.rotation.y += dt * 0.14
+  })
+
+  if (shards.length === 0) {
+    return null
+  }
+
+  return (
+    <group ref={helixRef} rotation={[0.28, 0, -0.18]}>
+      {shards.map((shard) => (
+        <ClauseShard
+          key={shard.id}
+          shard={shard}
+          isFocused={activeClauseId === shard.id}
+          reducedMotion={reducedMotion}
+        />
+      ))}
+    </group>
+  )
+}
+
 function StudioLighting() {
   return (
     <>
-      <ambientLight intensity={0.45} />
+      <ambientLight intensity={0.48} />
       <directionalLight position={[5, 6, 4]} intensity={1.15} color="#ffffff" />
       <directionalLight
         position={[-6, 3, -4]}
@@ -226,7 +458,7 @@ function StudioLighting() {
   )
 }
 
-export function PrismCanvas() {
+export function PrismCanvas({ audit, activeClauseId }: PrismCanvasProps) {
   const [webglReady] = useState(() => checkWebGLSupport())
   const [contextLost, setContextLost] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(() =>
@@ -247,19 +479,21 @@ export function PrismCanvas() {
     }
   }, [])
 
+  const clauses = audit?.clauses ?? []
+
   if (!webglReady || contextLost) {
-    return <PrismFallback />
+    return <PrismFallback clauses={clauses} />
   }
 
   return (
-    <CanvasErrorBoundary fallback={<PrismFallback />}>
+    <CanvasErrorBoundary fallback={<PrismFallback clauses={clauses} />}>
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[1]"
       >
         <Canvas
           dpr={[1, 2]}
-          camera={{ position: [0, 0, 5.4], fov: 38 }}
+          camera={{ position: [0, 0.25, 6.8], fov: 40 }}
           gl={{
             alpha: true,
             antialias: true,
@@ -276,9 +510,14 @@ export function PrismCanvas() {
             )
           }}
         >
-          <fog attach="fog" args={[FOG_COLOR, 6.5, 16]} />
+          <fog attach="fog" args={[FOG_COLOR, 7.5, 17]} />
           <StudioLighting />
           <RefractivePrism reducedMotion={reducedMotion} />
+          <ClauseShardHelix
+            clauses={clauses}
+            activeClauseId={activeClauseId}
+            reducedMotion={reducedMotion}
+          />
         </Canvas>
       </div>
     </CanvasErrorBoundary>

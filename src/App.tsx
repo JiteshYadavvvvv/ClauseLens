@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
 import { PrismCanvas } from './components/PrismCanvas'
 import { StudioCursor } from './components/StudioCursor'
 import { StudioGrid } from './components/StudioGrid'
+import { SAMPLE_CONTRACTS } from './data/sampleContracts'
+import { analyzeContract } from './lib/auditEngine'
 import { initScroll } from './lib/scroll'
 
 const TEST_SECTIONS = [
@@ -39,6 +41,10 @@ const TEST_SECTIONS = [
 function App() {
   const containerRef = useRef<HTMLDivElement>(null)
   const progressRef = useRef<HTMLDivElement>(null)
+  const audit = useMemo(
+    () => analyzeContract(SAMPLE_CONTRACTS[0].name, SAMPLE_CONTRACTS[0].text),
+    [],
+  )
 
   useEffect(() => {
     const scroll = initScroll()
@@ -71,7 +77,7 @@ function App() {
   return (
     <div ref={containerRef} className="relative min-h-screen bg-background text-ink">
       <StudioGrid />
-      <PrismCanvas />
+      <PrismCanvas audit={audit} />
       <StudioCursor />
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-0.5 bg-border/60">
