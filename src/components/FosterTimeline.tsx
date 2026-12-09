@@ -260,14 +260,14 @@ export function FosterTimeline({
     <section
       ref={timelineRef}
       aria-label="Foster milestone timeline"
-      className="py-12 sm:py-16"
+      className="py-12 print:py-4 sm:py-16"
     >
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-y border-border/75 py-3">
         <div className="font-mono text-[11px] tracking-[0.14em] text-muted uppercase">
           01 // Contributor Stage Progression & Milestone Timeline
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <div className="flex border border-border bg-surface">
             <button
               type="button"
@@ -429,7 +429,7 @@ export function FosterTimeline({
                 }`}
               />
 
-              <div className="border border-border bg-surface p-5 sm:p-6">
+              <div className="border border-border bg-surface p-4 print:break-inside-avoid sm:p-6">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2.5">

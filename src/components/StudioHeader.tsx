@@ -11,6 +11,7 @@ export interface StudioHeaderProps {
   onOpenStudio?: () => void
   onOpenNegotiation?: () => void
   onOpenGemini?: () => void
+  onSwitchToFoster?: () => void
   geminiActive?: boolean
   geminiAnalyzing?: boolean
   negotiationCount?: number
@@ -58,6 +59,7 @@ export function StudioHeader({
   onOpenStudio,
   onOpenNegotiation,
   onOpenGemini,
+  onSwitchToFoster,
   geminiActive = false,
   geminiAnalyzing = false,
   negotiationCount,
@@ -110,13 +112,23 @@ export function StudioHeader({
   return (
     <header className="fixed inset-x-0 top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md print:hidden">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 border-x border-border/65 px-3.5 py-2.5 sm:gap-3 sm:px-6">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2">
             <span className="inline-block h-2 w-2 bg-violet" />
             <span className="font-sans text-xs font-bold tracking-[0.14em] text-ink uppercase">
               ClauseLens
             </span>
           </div>
+          {onSwitchToFoster && (
+            <button
+              type="button"
+              data-cursor="active"
+              onClick={onSwitchToFoster}
+              className="border border-border bg-surface px-2 py-0.5 font-mono text-[10px] tracking-wider text-muted uppercase transition-colors hover:border-violet hover:text-violet"
+            >
+              Foster
+            </button>
+          )}
           <span
             ref={coordsRef}
             className="hidden border-l border-border pl-4 font-mono text-[11px] tabular-nums text-muted md:inline-block"

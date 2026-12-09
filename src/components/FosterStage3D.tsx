@@ -527,23 +527,25 @@ function FosterStage2DFallback({
   activeStage,
   onSelectStage,
   className,
+  label = '2D Lattice Fallback',
 }: {
   metrics: FosterMetrics
   activeStage: FosterStage
   onSelectStage?: (stage: FosterStage) => void
   className?: string
+  label?: string
 }) {
   return (
     <div
-      className={`relative flex min-h-[280px] w-full flex-col justify-between border border-border bg-[#F7F7F9] p-6 ${className ?? ''}`}
+      className={`relative flex min-h-[280px] w-full flex-col justify-between border border-border bg-[#F7F7F9] p-4 sm:p-6 ${className ?? ''}`}
     >
       <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.14em] text-muted uppercase">
-        <span>2D Lattice Fallback</span>
+        <span>{label}</span>
         <span>Momentum {metrics.momentumScore}/100</span>
       </div>
 
-      <div className="relative my-6 flex items-center justify-between gap-2">
-        <div className="absolute inset-x-6 top-1/2 h-0.5 -translate-y-1/2 bg-[#7C3AED]/30" />
+      <div className="relative my-6 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:justify-between">
+        <div className="absolute inset-x-6 top-1/2 hidden h-0.5 -translate-y-1/2 bg-[#7C3AED]/30 sm:block" />
         {metrics.stageBreakdowns.map((item, idx) => {
           const isFocused = item.stage === activeStage
           const pct = Math.round(item.completionRatio * 100)
@@ -552,7 +554,7 @@ function FosterStage2DFallback({
               key={item.stage}
               type="button"
               onClick={() => onSelectStage?.(item.stage)}
-              className={`relative z-10 flex flex-1 flex-col items-center gap-2 border p-3 text-center transition-all ${
+              className={`relative z-10 flex flex-1 touch-manipulation flex-col items-center gap-2 border p-3 text-center transition-all ${
                 isFocused
                   ? 'border-[#7C3AED] bg-white shadow-xs'
                   : 'border-border bg-white/80 hover:border-[#7C3AED]/50'
@@ -668,39 +670,49 @@ export function FosterStage3D({
         />
       }
     >
-      <div
-        className={`relative min-h-[340px] w-full overflow-hidden bg-[#F7F7F9] ${className ?? ''}`}
-      >
-        <Canvas
-          dpr={[1, 2]}
-          camera={{ position: [0, 0.24, 6.35], fov: 38 }}
-          gl={{
-            alpha: true,
-            antialias: true,
-            powerPreference: 'high-performance',
-          }}
-          onCreated={({ gl }) => {
-            gl.domElement.addEventListener(
-              'webglcontextlost',
-              (event) => {
-                event.preventDefault()
-                setContextLost(true)
-              },
-              { once: true },
-            )
-          }}
+      <>
+        <div
+          className={`relative min-h-[340px] w-full overflow-hidden bg-[#F7F7F9] print:hidden ${className ?? ''}`}
         >
-          <fog attach="fog" args={[STUDIO_BG, 7, 16]} />
-          <StudioLighting />
-          <LatticeScene
-            metrics={metrics}
-            activeStage={focusedStage}
-            motionRef={motionRef}
-            reducedMotion={reducedMotion}
-            onSelectStage={onSelectStage}
-          />
-        </Canvas>
-      </div>
+          <Canvas
+            dpr={[1, 2]}
+            camera={{ position: [0, 0.24, 6.35], fov: 38 }}
+            gl={{
+              alpha: true,
+              antialias: true,
+              powerPreference: 'high-performance',
+            }}
+            onCreated={({ gl }) => {
+              gl.domElement.addEventListener(
+                'webglcontextlost',
+                (event) => {
+                  event.preventDefault()
+                  setContextLost(true)
+                },
+                { once: true },
+              )
+            }}
+          >
+            <fog attach="fog" args={[STUDIO_BG, 7, 16]} />
+            <StudioLighting />
+            <LatticeScene
+              metrics={metrics}
+              activeStage={focusedStage}
+              motionRef={motionRef}
+              reducedMotion={reducedMotion}
+              onSelectStage={onSelectStage}
+            />
+          </Canvas>
+        </div>
+
+        <FosterStage2DFallback
+          metrics={metrics}
+          activeStage={focusedStage}
+          onSelectStage={onSelectStage}
+          label="Growth Lattice Summary"
+          className="hidden print:flex print:min-h-0"
+        />
+      </>
     </CanvasErrorBoundary>
   )
 }
