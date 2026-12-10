@@ -14,7 +14,7 @@
 
 ## Live Demo
 
-> **Live Preview:** `https://clauselens.example.com` *(Replace with your deployed Vercel / Cloudflare / Netlify URL)*  
+> **Live Preview:** `https://clauselens-flax.vercel.app`  
 > Zero backend required—every parser, diff engine, 3D refractive scene, and URL-compressed snapshot runs locally in the browser.
 
 ---
